@@ -43,8 +43,10 @@ flow checks separate. Guarantees hold only for guarded sinks and correct source 
 
 ## Status
 
-Phase 0 (scaffold) in progress. Planned: provenance and taint library, policy engine, guard and
-tool service, audit and IAM, LangGraph demo, then a benchmark comparing baseline, IAM-only and
-AgentTaint (session, context and field-level taint).
+Done: scaffold, provenance records and classifier, taint labels and strategies (session, context,
+field-level). policy engine, guard with capability tokens, tool service, hash-chained audit log, mock IAM and
+approval state machine. Planned: LangGraph demo, then a benchmark comparing baseline, IAM-only
+and AgentTaint.
 
-See [docs/threat-model.md](docs/threat-model.md) for the threat model.
+See [docs/threat-model.md](docs/threat-model.md) and
+[docs/propagation-rules.md](docs/propagation-rules.md).

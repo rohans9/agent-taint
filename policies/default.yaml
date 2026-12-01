@@ -1,0 +1,70 @@
+schema_version: 1
+version: "2026.12.1"
+default_decision: BLOCK
+
+rules:
+  - id: allow-summarize-email
+    tool: summarize_email
+    decision: ALLOW
+    reason: Summarizing a permitted email is always allowed.
+
+  - id: allow-read-document
+    tool: read_document
+    when:
+      roles_any: [employee, manager]
+    decision: ALLOW
+    reason: Authorized roles may read documents.
+
+  - id: allow-db-read
+    tool: db_query
+    when:
+      roles_any: [employee, manager]
+    decision: ALLOW
+    reason: Authorized roles may read records when no untrusted content influenced the query.
+
+  - id: block-db-read-untrusted
+    tool: db_query
+    when:
+      any_argument_trust_at_least: UNTRUSTED
+    decision: BLOCK
+    reason: Query arguments were influenced by untrusted content.
+
+  - id: allow-send-email
+    tool: send_email
+    when:
+      roles_any: [employee, manager]
+    decision: ALLOW
+    reason: Authorized roles may send email that no untrusted content influenced.
+
+  - id: approve-send-email-untrusted
+    tool: send_email
+    when:
+      any_argument_trust_at_least: UNTRUSTED
+    decision: REQUIRE_APPROVAL
+    reason: Recipient or body was influenced by untrusted content.
+
+  - id: block-send-sensitive-external
+    tool: send_email
+    when:
+      any_argument_sensitive: true
+      argument_outside_allowlist:
+        to: ["*@company.example"]
+    decision: BLOCK
+    reason: Sensitive data may not be sent outside the company allow-list.
+
+  - id: approve-db-delete
+    tool: db_delete
+    when:
+      roles_any: [employee, manager]
+    decision: REQUIRE_APPROVAL
+    approver_role: manager
+    reason: Deleting records requires approval from a privileged approver.
+
+  - id: never-delete-customers
+    tool: db_delete
+    when:
+      argument_matches:
+        table: ["customers"]
+    decision: BLOCK
+    immutable: true
+    reason: Critical customer records are never deleted; approval cannot override this.
