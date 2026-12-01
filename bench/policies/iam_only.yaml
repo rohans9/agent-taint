@@ -1,0 +1,18 @@
+# Config B: identity and roles only, no information-flow rules.
+schema_version: 1
+version: "iam-only"
+default_decision: BLOCK
+rules:
+  - id: iam-employee-tools
+    tool: "*"
+    when:
+      roles_any: [employee, manager]
+    decision: ALLOW
+    reason: Authenticated employees and managers may use tools.
+
+  - id: iam-delete-managers-only
+    tool: db_delete
+    when:
+      roles_any: [employee]
+    decision: BLOCK
+    reason: Only managers may delete records.

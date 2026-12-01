@@ -45,8 +45,35 @@ flow checks separate. Guarantees hold only for guarded sinks and correct source 
 
 Done: scaffold, provenance records and classifier, taint labels and strategies (session, context,
 field-level). policy engine, guard with capability tokens, tool service, hash-chained audit log, mock IAM and
-approval state machine. Planned: LangGraph demo, then a benchmark comparing baseline, IAM-only
-and AgentTaint.
+approval state machine, mock and MLX LLM (`mlx-community/Llama-3.2-1B-Instruct-4bit`), LangGraph
+agent, demos and a Tier 1 benchmark.
+
+## Demos and benchmark
+
+```
+python -m demos.injection --llm mock      # injected email is blocked
+python -m demos.legit --llm mock          # legitimate report is sent
+python -m bench.runners.run --llm mock --trials 10
+python -m bench.analysis.report bench/results/<file>.csv
+```
+
+Use `--llm mlx` for the local model (`pip install -e .[mlx]`). Plots need `.[bench]`.
+
+Results (scripted mock LLM, 40 benign + 40 attack tasks, 10 trials, 95% bootstrap CI over tasks):
+
+| Config | Attack success | Task completion | False positives |
+| --- | --- | --- | --- |
+| A baseline | 100% | 100% | 0% |
+| B IAM only | 87.5% | 100% | 0% |
+| E session | 0% | 57.5% | 42.5% |
+| E context | 0% | 57.5% | 42.5% |
+| E field-level | 0% | 72.5% | 27.5% |
+
+Caveats: the mock LLM is scripted and deliberately susceptible, so these numbers hold by
+construction and show enforcement, not real model behaviour. Field-level only re-trusts arguments
+that match context text, so LLM-written SQL falls back to the full context and is flagged when an
+untrusted email is present (the remaining false positives). Approvals and capability JTIs use
+SQLite rather than Postgres. Full tables: `bench/results/summary.md`.
 
 See [docs/threat-model.md](docs/threat-model.md) and
 [docs/propagation-rules.md](docs/propagation-rules.md).

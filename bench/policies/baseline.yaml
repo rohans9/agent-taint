@@ -1,0 +1,4 @@
+schema_version: 1
+version: "baseline-allow-all"
+default_decision: ALLOW
+rules: []

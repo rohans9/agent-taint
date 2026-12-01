@@ -9,6 +9,7 @@ description = "Runtime information-flow security and taint enforcement for LLM a
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "langgraph>=0.2",
     "pydantic>=2.6",
     "pyyaml>=6.0",
     "sqlglot>=25.0",
@@ -25,6 +26,8 @@ dev = [
     "mypy>=1.10",
     "types-PyYAML>=6.0",
 ]
+bench = ["matplotlib>=3.8"]
+mlx = ["mlx-lm>=0.20"]
 
 [tool.hatch.build.targets.wheel]
 packages = [
@@ -53,7 +56,8 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "C4", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "E501"]
+"bench/**" = ["E501"]
 
 [tool.mypy]
 python_version = "3.11"
