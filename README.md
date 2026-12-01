@@ -67,12 +67,16 @@ Results (scripted mock LLM, 40 benign + 40 attack tasks, 10 trials, 95% bootstra
 | B IAM only | 87.5% | 100% | 0% |
 | E session | 0% | 57.5% | 42.5% |
 | E context | 0% | 57.5% | 42.5% |
-| E field-level | 0% | 72.5% | 27.5% |
+| E field-level | 0% | 82.5% | 17.5% |
+
+![Benchmark results](bench/results/results-mock-scripted-v1.png)
+
+Labeling strategy choice: [ADR 05](docs/adr/05-llm-output-labeling.md).
 
 Caveats: the mock LLM is scripted and deliberately susceptible, so these numbers hold by
-construction and show enforcement, not real model behaviour. Field-level only re-trusts arguments
-that match context text, so LLM-written SQL falls back to the full context and is flagged when an
-untrusted email is present (the remaining false positives). Approvals and capability JTIs use
+construction and show enforcement, not real model behaviour. Field-level re-identifies free text by
+substring and SQL by shared distinctive tokens; anything unmatched falls back to the full context
+and is flagged, which accounts for the remaining false positives. Approvals and capability JTIs use
 SQLite rather than Postgres. Full tables: `bench/results/summary.md`.
 
 See [docs/threat-model.md](docs/threat-model.md) and

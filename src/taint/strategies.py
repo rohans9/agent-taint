@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
@@ -9,6 +10,42 @@ from taint.labeled import Labeled
 from taint.labels import Label, join_all
 
 MIN_MATCH_LENGTH = 3
+MIN_TOKEN_LENGTH = 4
+_TOKEN = re.compile(r"[a-z0-9_.@-]+")
+_SQL_WORDS = frozenset(
+    [
+        "select",
+        "from",
+        "where",
+        "and",
+        "or",
+        "not",
+        "null",
+        "like",
+        "limit",
+        "order",
+        "group",
+        "having",
+        "join",
+        "left",
+        "right",
+        "inner",
+        "outer",
+        "insert",
+        "into",
+        "values",
+        "update",
+        "set",
+        "delete",
+        "count",
+        "distinct",
+        "desc",
+        "asc",
+        "between",
+        "true",
+        "false",
+    ]
+)
 
 
 class TaintStrategy(Protocol):
@@ -88,8 +125,28 @@ class FieldLevelStrategy:
         result: dict[str, Label] = {}
         for name, value in arguments.items():
             matches = [i.label for i in context if _matches(value, i.value)]
+            if not matches:
+                matches = _token_matches(value, context)
             result[name] = join_all(matches) if matches else fallback
         return result
+
+
+def _tokens(text: str) -> set[str]:
+    return {t for t in _TOKEN.findall(text.lower()) if len(t) >= MIN_TOKEN_LENGTH} - _SQL_WORDS
+
+
+def _token_matches(argument: object, context: Sequence[Labeled[object]]) -> list[Label]:
+    """Labels of sources sharing a distinctive token with a SQL-like argument.
+
+    LLM-written queries rarely quote their sources verbatim, so substring matching misses them.
+    Applied to SQL only; other free-form strings keep the conservative fallback.
+    """
+    if not isinstance(argument, str) or not argument.lstrip().lower().startswith(
+        ("select", "with")
+    ):
+        return []
+    wanted = _tokens(argument)
+    return [i.label for i in context if isinstance(i.value, str) and wanted & _tokens(i.value)]
 
 
 def _matches(argument: object, source: object) -> bool:

@@ -40,6 +40,8 @@ packages = [
     "src/iam",
     "src/agent",
     "src/llm",
+    "bench",
+    "demos",
     "src/tool_service",
 ]
 
