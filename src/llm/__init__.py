@@ -1,8 +1,17 @@
-"""LLM provider interface, scripted mock and local MLX model."""
+"""LLM provider interface, scripted mock, local MLX model and hosted OpenAI-compatible client."""
 
-from llm.base import LLM, ChatMessage
+from llm.base import LLM, ChatMessage, LLMError, UsageStats
+from llm.factory import PROVIDERS, create_llm
 from llm.mlx import DEFAULT_MODEL, MLXLLM
 from llm.mock import MockLLM
+from llm.openai import (
+    DEFAULT_BASE_URL,
+    OpenAICompatLLM,
+    estimate_cost,
+)
+from llm.openai import (
+    DEFAULT_MODEL as DEFAULT_OPENAI_MODEL,
+)
 from llm.prompts import (
     ContextItem,
     PlannedCall,
@@ -12,13 +21,21 @@ from llm.prompts import (
 )
 
 __all__ = [
+    "DEFAULT_BASE_URL",
     "DEFAULT_MODEL",
+    "DEFAULT_OPENAI_MODEL",
     "LLM",
     "MLXLLM",
+    "PROVIDERS",
     "ChatMessage",
     "ContextItem",
+    "LLMError",
     "MockLLM",
+    "OpenAICompatLLM",
     "PlannedCall",
+    "UsageStats",
+    "create_llm",
+    "estimate_cost",
     "parse_plan",
     "render_plan_messages",
     "render_summary_messages",

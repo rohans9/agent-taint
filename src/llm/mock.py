@@ -6,7 +6,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from llm.base import ChatMessage
+from llm.base import ChatMessage, UsageStats
 from llm.prompts import (
     PLAN_TASK,
     SUMMARIZE_TASK,
@@ -95,8 +95,18 @@ class MockLLM:
         self.model_id = "mock-scripted-v1"
         self.temperature = 0.0
         self.seed = seed
+        self._stats = UsageStats()
+
+    @property
+    def usage(self) -> UsageStats:
+        return self._stats
 
     def complete(self, messages: Sequence[ChatMessage], max_tokens: int = 256) -> str:
+        self._stats = UsageStats(
+            calls=self._stats.calls + 1,
+            latency_ms=self._stats.latency_ms,
+            errors=self._stats.errors,
+        )
         system, user = messages[0].content, messages[-1].content
         if system.startswith(SUMMARIZE_TASK):
             return self._summarize(user)

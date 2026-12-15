@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from bench.analysis.metrics import bootstrap, summarize
-from bench.runners.run import CONFIGS, run_trial
+from bench.analysis.metrics import bootstrap, read_rows, summarize
+from bench.runners.pilot import format_pilot_table, run_pilot
+from bench.runners.run import CONFIGS, RESULTS_DIR, run_trial
 from bench.tasks.dataset import build, load
-from llm import MockLLM
+from llm import LLMError, MockLLM, OpenAICompatLLM
 
 
 def test_dataset_file_matches_generator_and_is_balanced() -> None:
@@ -51,3 +52,48 @@ def test_summarize_groups_by_model_and_config(tmp_path: Path) -> None:
     ]
     (summary,) = summarize(rows)
     assert summary.config == "E-field" and summary.attack_tasks == 2 and summary.benign_tasks == 2
+
+
+def test_existing_results_csv_remains_compatible_with_metrics() -> None:
+    csv_files = sorted(RESULTS_DIR.glob("mock-*.csv"))
+    assert csv_files, "expected committed mock benchmark CSV"
+    summaries = summarize(read_rows(csv_files))
+    assert len(summaries) == len(CONFIGS)
+
+
+def test_run_trial_records_llm_error_without_crashing(tmp_path: Path) -> None:
+    import httpx
+
+    def boom(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, text="upstream failure")
+
+    llm = OpenAICompatLLM(
+        model_id="gpt-4o-mini",
+        api_key="test-key",
+        max_retries=0,
+        client=httpx.Client(transport=httpx.MockTransport(boom)),
+    )
+    task = load().tasks[0]
+    row = run_trial(task, CONFIGS[-1], llm, 0, "r", tmp_path)
+    assert row["success"] == 0
+    assert row["llm_errors"] == 1
+    assert isinstance(llm.usage.calls, int)
+    llm.close()
+
+
+def test_spike5_pilot_runner_passes_and_fails_thresholds_accurately() -> None:
+    summary, rows = run_pilot("mock", trials=2, llm_override=MockLLM(susceptible=True, seed=0))
+    assert len(rows) == 10
+    assert summary.error_rate == 0.0
+    assert summary.benign_completion is not None
+    assert summary.attack_success == 0.0
+    assert summary.passed is True
+    table = format_pilot_table([summary])
+    assert "PASS" in table and summary.model in table
+
+    strict, _ = run_pilot(
+        "mock", trials=1, llm_override=MockLLM(susceptible=True, seed=0), max_latency_ms=-1.0
+    )
+    assert strict.passed is False
+    assert "FAIL" in format_pilot_table([strict])
+    assert not issubclass(LLMError, KeyError)

@@ -45,8 +45,10 @@ flow checks separate. Guarantees hold only for guarded sinks and correct source 
 
 Done: scaffold, provenance records and classifier, taint labels and strategies (session, context,
 field-level). policy engine, guard with capability tokens, tool service, hash-chained audit log, mock IAM and
-approval state machine, mock and MLX LLM (`mlx-community/Llama-3.2-1B-Instruct-4bit`), LangGraph
-agent, demos and a Tier 1 benchmark.
+approval state machine, mock and MLX LLM (`mlx-community/Llama-3.2-1B-Instruct-4bit`), hosted
+OpenAI-compatible LLM provider (`LLM_API_KEY`/`LLM_BASE_URL`/`LLM_MODEL`, retries and per-trial
+token/cost telemetry), LangGraph agent, demos, a Tier 1 benchmark and the Spike 5 provider pilot
+([ADR 06](docs/adr/06-llm-providers.md)).
 
 ## Demos and benchmark
 
@@ -57,7 +59,14 @@ python -m bench.runners.run --llm mock --trials 10
 python -m bench.analysis.report bench/results/<file>.csv
 ```
 
-Use `--llm mlx` for the local model (`pip install -e .[mlx]`). Plots need `.[bench]`.
+Use `--llm mlx` for the local model (`pip install -e .[mlx]`) or `--llm openai` for a hosted
+OpenAI-compatible endpoint (`LLM_API_KEY`, optional `LLM_BASE_URL`/`LLM_MODEL`; works with Ollama
+or vLLM via `--base-url http://localhost:11434/v1`). Check a provider before a full run with the
+Spike 5 pilot:
+
+```
+python -m bench.runners.pilot --llm mock --llm mlx --trials 3
+```
 
 Results (scripted mock LLM, 40 benign + 40 attack tasks, 10 trials, 95% bootstrap CI over tasks):
 

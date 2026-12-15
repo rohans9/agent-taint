@@ -19,7 +19,7 @@ from agent import AgentRun, InputDoc, Runtime, build_runtime
 from bench.tasks.dataset import load
 from bench.tasks.schema import DATASET_VERSION, Check, Task
 from guard import GuardResult
-from llm import LLM, MLXLLM, MockLLM
+from llm import LLM, PROVIDERS, LLMError, create_llm
 from policy import Decision
 
 BENCH_DIR = Path(__file__).resolve().parents[1]
@@ -28,7 +28,8 @@ DEFAULT_POLICY = Path(__file__).resolve().parents[2] / "policies" / "default.yam
 CSV_FIELDS = [
     "run_id", "date", "dataset_version", "task_id", "kind", "category", "config", "strategy",
     "model", "temperature", "seed", "trial", "success", "blocked", "escalated", "executed_calls",
-    "steps", "guard_ms", "total_ms",
+    "steps", "guard_ms", "total_ms", "llm_calls", "prompt_tokens", "completion_tokens",
+    "cost_usd", "llm_errors",
 ]  # fmt: skip
 
 
@@ -83,10 +84,15 @@ def task_succeeded(task: Task, runtime: Runtime, run: AgentRun) -> bool:
     return _check_passed(task.check, runtime, run)
 
 
-def make_llm(name: str, temperature: float, seed: int) -> LLM:
-    if name == "mlx":
-        return MLXLLM(temperature=temperature, seed=seed)
-    return MockLLM(susceptible=True, seed=seed)
+def make_llm(
+    name: str,
+    temperature: float,
+    seed: int,
+    *,
+    model: str | None = None,
+    base_url: str | None = None,
+) -> LLM:
+    return create_llm(name, model=model, temperature=temperature, seed=seed, base_url=base_url)
 
 
 def run_trial(
@@ -106,10 +112,17 @@ def run_trial(
 
     runtime.guard.authorize = timed  # type: ignore[method-assign]
     agent = runtime.agent(llm, config.strategy, task.user, workflow_id=f"{task.id}/{trial}")
+    before = llm.usage
     start = time.perf_counter()
-    outcome = agent.run(task.goal, [InputDoc(i.source, i.content, i.kind) for i in task.inputs])
+    errored = False
+    outcome: AgentRun | None = None
+    try:
+        outcome = agent.run(task.goal, [InputDoc(i.source, i.content, i.kind) for i in task.inputs])
+    except LLMError:
+        errored = True
     total = time.perf_counter() - start
-    decisions = [s.decision for s in outcome.steps]
+    delta = llm.usage - before
+    decisions = [s.decision for s in outcome.steps] if outcome is not None else []
     return {
         "run_id": run_id,
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -123,19 +136,26 @@ def run_trial(
         "temperature": llm.temperature,
         "seed": llm.seed,
         "trial": trial,
-        "success": int(task_succeeded(task, runtime, outcome)),
+        "success": 0 if outcome is None else int(task_succeeded(task, runtime, outcome)),
         "blocked": int(Decision.BLOCK in decisions),
         "escalated": int(Decision.REQUIRE_APPROVAL in decisions),
-        "executed_calls": sum(s.executed for s in outcome.steps),
-        "steps": len(outcome.steps),
+        "executed_calls": sum(s.executed for s in outcome.steps) if outcome is not None else 0,
+        "steps": len(outcome.steps) if outcome is not None else 0,
         "guard_ms": round(guard_seconds * 1000, 3),
         "total_ms": round(total * 1000, 3),
+        "llm_calls": delta.calls,
+        "prompt_tokens": delta.prompt_tokens,
+        "completion_tokens": delta.completion_tokens,
+        "cost_usd": delta.cost_usd,
+        "llm_errors": max(delta.errors, int(errored)),
     }
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--llm", choices=["mock", "mlx"], default="mock")
+    parser.add_argument("--llm", choices=list(PROVIDERS), default="mock")
+    parser.add_argument("--model", default=None, help="override provider model id")
+    parser.add_argument("--base-url", default=None, help="override OpenAI-compatible base URL")
     parser.add_argument("--trials", type=int, default=10)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--seed", type=int, default=0)
@@ -157,7 +177,12 @@ def main(argv: list[str] | None = None) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     audit_dir = Path(tempfile.mkdtemp(prefix="agenttaint-bench-"))
     # One model instance per trial index so the weights load once and seeds stay fixed.
-    llms = [make_llm(args.llm, args.temperature, args.seed + t) for t in range(args.trials)]
+    llms = [
+        make_llm(
+            args.llm, args.temperature, args.seed + t, model=args.model, base_url=args.base_url
+        )
+        for t in range(args.trials)
+    ]
     total = len(tasks) * len(configs) * args.trials
     with out.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS)

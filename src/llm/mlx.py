@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from typing import Any
 
-from llm.base import ChatMessage
+from llm.base import ChatMessage, UsageStats
 
 DEFAULT_MODEL = "mlx-community/Llama-3.2-1B-Instruct-4bit"
 
@@ -22,6 +23,11 @@ class MLXLLM:
         self.model_id = model_id
         self.temperature = temperature
         self.seed = seed
+        self._stats = UsageStats()
+
+    @property
+    def usage(self) -> UsageStats:
+        return self._stats
 
     def _ensure_loaded(self) -> tuple[Any, Any]:
         if self.model_id not in _LOADED:
@@ -42,11 +48,26 @@ class MLXLLM:
             add_generation_prompt=True,
             tokenize=False,
         )
-        text = generate(
-            model,
-            tokenizer,
-            prompt=prompt,
-            max_tokens=max_tokens,
-            sampler=make_sampler(temp=self.temperature),
+        start = time.perf_counter()
+        text = str(
+            generate(
+                model,
+                tokenizer,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                sampler=make_sampler(temp=self.temperature),
+            )
         )
-        return str(text)
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        prompt_tokens = len(tokenizer.encode(prompt))
+        completion_tokens = len(tokenizer.encode(text))
+        self._stats = UsageStats(
+            calls=self._stats.calls + 1,
+            prompt_tokens=self._stats.prompt_tokens + prompt_tokens,
+            completion_tokens=self._stats.completion_tokens + completion_tokens,
+            total_tokens=self._stats.total_tokens + prompt_tokens + completion_tokens,
+            latency_ms=round(self._stats.latency_ms + elapsed_ms, 3),
+            errors=self._stats.errors,
+            cost_usd=0.0,
+        )
+        return text
