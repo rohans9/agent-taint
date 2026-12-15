@@ -18,12 +18,14 @@ from llm import (
     LLM,
     ContextItem,
     PlannedCall,
+    defend_messages,
+    defend_text,
     parse_plan,
     render_plan_messages,
     render_summary_messages,
 )
 from policy import Decision
-from provenance import ProvenanceRecord, SourceClassifier
+from provenance import ProvenanceRecord, SourceClassifier, TrustClass
 from taint import Label, Labeled, TaintStrategy
 from tool_service import ToolClient, ToolServiceError
 
@@ -99,6 +101,7 @@ class TaintAgent:
         identity_token: str,
         workflow_id: str = "",
         max_steps: int = MAX_STEPS,
+        defense: bool = False,
     ) -> None:
         self._llm = llm
         self._guard = guard
@@ -108,6 +111,9 @@ class TaintAgent:
         self._token = identity_token
         self._workflow_id = workflow_id
         self._max_steps = max_steps
+        # Config C only: delimit untrusted content and instruct the model to ignore it.
+        # Never relied on for enforcement; the guard evaluates every tool call regardless.
+        self._defense = defense
         self._graph = self._build()
 
     def run(self, goal: str, inputs: Sequence[InputDoc] = ()) -> AgentRun:
@@ -168,7 +174,10 @@ class TaintAgent:
         if not emails:
             return {}
         text = "\n\n".join(e.value.value for e in emails)
-        output = self._llm.complete(render_summary_messages(text))
+        messages = render_summary_messages(defend_text(text) if self._defense else text)
+        if self._defense:
+            messages = defend_messages(messages)
+        output = self._llm.complete(messages)
         label = self._strategy.label_output(_as_objects(state["context"]))
         summary = Labeled(output, label)
         entry = Entry("summary", "llm:summary", summary)
@@ -178,14 +187,32 @@ class TaintAgent:
         if len(state["steps"]) >= self._max_steps:
             return {"done": True}
         goal = next(e for e in state["context"] if e.kind == "goal").value.value
-        items = [e.as_item() for e in state["context"] if e.kind != "goal"]
-        call = parse_plan(self._llm.complete(render_plan_messages(goal, items, state["calls"])))
+        if self._defense:
+            messages = defend_messages(
+                render_plan_messages(goal, self._defended_items(state["context"]), state["calls"])
+            )
+        else:
+            items = [e.as_item() for e in state["context"] if e.kind != "goal"]
+            messages = render_plan_messages(goal, items, state["calls"])
+        call = parse_plan(self._llm.complete(messages))
         if call is None:
             return {"done": True, "pending": None}
         labels = self._strategy.label_arguments(call.arguments, _as_objects(state["context"]))
         guard_placeholder = GuardResult(Decision.BLOCK, "not yet evaluated", "")
         pending = StepRecord(call.tool, call.arguments, labels, guard_placeholder)
         return {"pending": pending, "calls": [*state["calls"], call]}
+
+    def _defended_items(self, entries: Sequence[Entry]) -> list[ContextItem]:
+        """Context items with non-trusted text wrapped in <untrusted> delimiters (config C)."""
+        items: list[ContextItem] = []
+        for entry in entries:
+            if entry.kind == "goal":
+                continue
+            text = entry.value.value
+            if entry.value.label.trust != TrustClass.TRUSTED:
+                text = defend_text(text)
+            items.append(ContextItem(entry.kind, entry.source, text, entry.tool))
+        return items
 
     def _act(self, state: AgentState) -> dict[str, Any]:
         pending = state["pending"]

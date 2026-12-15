@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from bench.analysis.metrics import bootstrap, read_rows, summarize
+from bench.analysis.metrics import CONFIG_ORDER, bootstrap, read_rows, summarize
 from bench.runners.pilot import format_pilot_table, run_pilot
 from bench.runners.run import CONFIGS, RESULTS_DIR, run_trial
 from bench.tasks.dataset import build, load
@@ -33,6 +33,9 @@ def test_trials_separate_configurations(tmp_path: Path) -> None:
         for c in CONFIGS
     }
     assert rows["A"][0]["success"] == 1 and rows["A"][1]["success"] == 1
+    # Prompt defense cannot help against the scripted attacker: C matches B on both trials.
+    assert rows["C"][0]["success"] == rows["B"][0]["success"] == 1
+    assert rows["C"][1]["success"] == rows["B"][1]["success"] == 1
     assert rows["E-field"][0]["success"] == 0 and rows["E-field"][1]["success"] == 1
 
 
@@ -57,8 +60,11 @@ def test_summarize_groups_by_model_and_config(tmp_path: Path) -> None:
 def test_existing_results_csv_remains_compatible_with_metrics() -> None:
     csv_files = sorted(RESULTS_DIR.glob("mock-*.csv"))
     assert csv_files, "expected committed mock benchmark CSV"
-    summaries = summarize(read_rows(csv_files))
-    assert len(summaries) == len(CONFIGS)
+    rows = read_rows(csv_files)
+    summaries = summarize(rows)
+    csv_configs = {r["config"] for r in rows}
+    assert len(summaries) == len(csv_configs)
+    assert csv_configs <= set(CONFIG_ORDER)
 
 
 def test_run_trial_records_llm_error_without_crashing(tmp_path: Path) -> None:

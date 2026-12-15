@@ -149,7 +149,13 @@ def run_pilot(
                         guard_seconds += time.perf_counter() - t0
 
                 runtime.guard.authorize = timed  # type: ignore[method-assign]
-                agent = runtime.agent(active_llm, config.strategy, task.user, workflow_id=task.id)
+                agent = runtime.agent(
+                    active_llm,
+                    config.strategy,
+                    task.user,
+                    workflow_id=task.id,
+                    defense=config.defense,
+                )
                 before = active_llm.usage
                 start = time.perf_counter()
                 errored = False

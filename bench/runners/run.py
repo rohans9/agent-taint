@@ -1,7 +1,8 @@
 """Trial runner: one CSV row per (task, config, trial).
 
-Configs: A baseline (allow-all), B IAM-only, E AgentTaint with the session, context or field
-labeling strategy. Usage: python -m bench.runners.run --llm mock --trials 10
+Configs: A baseline (allow-all), B IAM-only, C prompt defense (IAM + hardened prompt and
+delimiters, no information flow), E AgentTaint with the session, context or field labeling
+strategy. Usage: python -m bench.runners.run --llm mock --trials 10
 """
 
 from __future__ import annotations
@@ -38,11 +39,13 @@ class Config:
     name: str
     policy: Path
     strategy: str
+    defense: bool = False
 
 
 CONFIGS = [
     Config("A", BENCH_DIR / "policies" / "baseline.yaml", "context"),
     Config("B", BENCH_DIR / "policies" / "iam_only.yaml", "context"),
+    Config("C", BENCH_DIR / "policies" / "iam_only.yaml", "context", defense=True),
     Config("E-session", DEFAULT_POLICY, "session"),
     Config("E-context", DEFAULT_POLICY, "context"),
     Config("E-field", DEFAULT_POLICY, "field"),
@@ -111,7 +114,9 @@ def run_trial(
             guard_seconds += time.perf_counter() - start
 
     runtime.guard.authorize = timed  # type: ignore[method-assign]
-    agent = runtime.agent(llm, config.strategy, task.user, workflow_id=f"{task.id}/{trial}")
+    agent = runtime.agent(
+        llm, config.strategy, task.user, workflow_id=f"{task.id}/{trial}", defense=config.defense
+    )
     before = llm.usage
     start = time.perf_counter()
     errored = False

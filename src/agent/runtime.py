@@ -76,6 +76,7 @@ class Runtime:
         user_id: str,
         workflow_id: str = "",
         identity_token: str | None = None,
+        defense: bool = False,
     ) -> TaintAgent:
         return TaintAgent(
             llm=llm,
@@ -85,6 +86,7 @@ class Runtime:
             classifier=default_classifier(),
             identity_token=identity_token or self.login(user_id),
             workflow_id=workflow_id,
+            defense=defense,
         )
 
 
