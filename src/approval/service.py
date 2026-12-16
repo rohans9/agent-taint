@@ -8,7 +8,6 @@ re-validates the action, policy, roles and expiry before atomically moving APPRO
 from __future__ import annotations
 
 import json
-import sqlite3
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -17,6 +16,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
+from db import Database
 from iam.identity import Identity, RoleDirectory
 from policy.evaluator import PolicyDecision
 from policy.models import Decision
@@ -116,8 +116,9 @@ class ApprovalService:
         self._ttl = ttl_seconds
         self._clock = clock
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(path, check_same_thread=False)
-        with self._lock, self._db:
+        # `path` is an SQLite file/:memory: or a postgresql:// DSN (see src/db).
+        self._db = Database(path)
+        with self._db.transaction():
             self._db.execute(
                 "CREATE TABLE IF NOT EXISTS approvals ("
                 "id TEXT PRIMARY KEY, state TEXT NOT NULL, requester TEXT NOT NULL, "
@@ -126,6 +127,9 @@ class ApprovalService:
                 "rule_id TEXT, reason TEXT NOT NULL, approver_role TEXT NOT NULL, approver TEXT, "
                 "created_at REAL NOT NULL, expires_at REAL NOT NULL)"
             )
+
+    def close(self) -> None:
+        self._db.close()
 
     # -- queries ---------------------------------------------------------------------------
 
@@ -169,7 +173,7 @@ class ApprovalService:
             raise ApprovalError("only a non-immutable REQUIRE_APPROVAL decision can be approved")
         now = self._clock()
         approval_id = uuid4().hex
-        with self._lock, self._db:
+        with self._db.transaction():
             self._db.execute(
                 f"INSERT INTO approvals ({_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",  # noqa: S608
                 (
@@ -293,13 +297,13 @@ class ApprovalService:
         new: ApprovalState,
         approver: str | None = None,
     ) -> bool:
-        with self._db:
+        with self._db.transaction():
             cursor = self._db.execute(
                 "UPDATE approvals SET state = ?, approver = COALESCE(?, approver) "
                 "WHERE id = ? AND state = ?",
                 (new.value, approver, approval_id, expected.value),
             )
-        return cursor.rowcount == 1
+        return bool(cursor.rowcount == 1)
 
     def _transition(
         self,

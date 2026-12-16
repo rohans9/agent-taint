@@ -11,14 +11,13 @@ import base64
 import hashlib
 import hmac
 import json
-import sqlite3
-import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
 
+from db import Database
 from guard.canonicalize import ArgKind, CanonicalizationError, argument_hash
 
 DEFAULT_TTL_SECONDS = 60
@@ -52,21 +51,26 @@ def _sign(key: bytes, payload: str) -> str:
 
 
 class JtiStore:
-    """Records consumed token ids; `consume` succeeds exactly once per id."""
+    """Records consumed token ids; `consume` succeeds exactly once per id.
+
+    Backed by SQLite (path or `:memory:`) or Postgres (`postgresql://` DSN).
+    """
 
     def __init__(self, path: str = ":memory:") -> None:
-        self._db = sqlite3.connect(path, check_same_thread=False)
-        self._lock = threading.Lock()
-        with self._lock, self._db:
+        self._db = Database(path)
+        with self._db.transaction():
             self._db.execute("CREATE TABLE IF NOT EXISTS jti (id TEXT PRIMARY KEY, exp REAL)")
 
     def consume(self, jti: str, expires_at: float) -> bool:
-        with self._lock, self._db:
-            try:
+        try:
+            with self._db.transaction():
                 self._db.execute("INSERT INTO jti (id, exp) VALUES (?, ?)", (jti, expires_at))
-            except sqlite3.IntegrityError:
-                return False
-            return True
+        except self._db.integrity_error:
+            return False
+        return True
+
+    def close(self) -> None:
+        self._db.close()
 
 
 class CapabilityIssuer:

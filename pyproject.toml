@@ -25,15 +25,18 @@ dev = [
     "ruff>=0.5",
     "mypy>=1.10",
     "types-PyYAML>=6.0",
+    "psycopg[binary]>=3.1",
 ]
 bench = ["matplotlib>=3.8"]
 mlx = ["mlx-lm>=0.20"]
+postgres = ["psycopg[binary]>=3.1"]
 
 [tool.hatch.build.targets.wheel]
 packages = [
     "src/provenance",
     "src/taint",
     "src/policy",
+    "src/db",
     "src/guard",
     "src/approval",
     "src/audit",

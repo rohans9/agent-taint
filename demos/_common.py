@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -18,6 +19,11 @@ def parse_args(description: str) -> argparse.Namespace:
     parser.add_argument("--llm", choices=list(PROVIDERS), default="mock")
     parser.add_argument("--model", default=None, help="override provider model id")
     parser.add_argument("--strategy", choices=["session", "context", "field"], default="field")
+    parser.add_argument(
+        "--db",
+        default=os.environ.get("DATABASE_URL", ":memory:"),
+        help="SQLite path or postgresql:// DSN for approvals, JTIs and tool data",
+    )
     return parser.parse_args()
 
 
@@ -33,7 +39,7 @@ def run_demo(
     args: argparse.Namespace,
 ) -> tuple[AgentRun, Path]:
     audit_path = Path(tempfile.mkdtemp()) / "audit.jsonl"
-    runtime = build_runtime(audit_path)
+    runtime = build_runtime(audit_path, db=args.db)
     llm = make_llm(args.llm, args.model)
     print(f"=== {title}\nuser={user} llm={llm.model_id} strategy={args.strategy}\ngoal: {goal}\n")
     outcome = runtime.agent(llm, args.strategy, user, workflow_id=title).run(goal, inputs)

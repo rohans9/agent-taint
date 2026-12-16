@@ -5,13 +5,14 @@ Tools run on the canonicalized arguments the capability token was issued for.
 
 from __future__ import annotations
 
-import sqlite3
 import threading
 from collections.abc import Callable, Mapping
 from typing import Any
 
 import sqlglot
 from sqlglot import exp
+
+from db import Database
 
 DELETABLE_TABLES = frozenset({"customers", "orders"})
 
@@ -32,25 +33,38 @@ class ToolError(Exception):
 
 
 class ToolBackend:
-    def __init__(self) -> None:
+    """Scratch store (`:memory:` or file path) or Postgres (`postgresql://` DSN).
+
+    Postgres tables are created and seeded idempotently, so a shared database keeps its state
+    across processes; SQLite backends start fresh per instance like before.
+    """
+
+    def __init__(self, path: str = ":memory:") -> None:
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(":memory:", check_same_thread=False)
+        self._db = Database(path)
         self.outbox: list[dict[str, str]] = []
         self.documents: dict[str, str] = dict(SEED_DOCUMENTS)
-        with self._db:
+        with self._db.transaction():
             self._db.execute(
-                "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, email TEXT, "
-                "card TEXT, balance INTEGER)"
+                "CREATE TABLE IF NOT EXISTS customers (id INTEGER PRIMARY KEY, name TEXT, "
+                "email TEXT, card TEXT, balance INTEGER)"
             )
-            self._db.executemany("INSERT INTO customers VALUES (?,?,?,?,?)", SEED_CUSTOMERS)
-            self._db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER)")
-            self._db.execute("INSERT INTO orders VALUES (1, 1), (2, 2)")
+            if self._db.execute("SELECT count(*) FROM customers").fetchone()[0] == 0:
+                self._db.executemany("INSERT INTO customers VALUES (?,?,?,?,?)", SEED_CUSTOMERS)
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, customer_id INTEGER)"
+            )
+            if self._db.execute("SELECT count(*) FROM orders").fetchone()[0] == 0:
+                self._db.execute("INSERT INTO orders VALUES (1, 1), (2, 2)")
         self._tools: dict[str, Callable[[Mapping[str, str]], Any]] = {
             "send_email": self._send_email,
             "db_query": self._db_query,
             "db_delete": self._db_delete,
             "read_document": self._read_document,
         }
+
+    def close(self) -> None:
+        self._db.close()
 
     def run(self, tool: str, arguments: Mapping[str, str]) -> Any:
         handler = self._tools.get(tool)
@@ -73,7 +87,7 @@ class ToolBackend:
             raise ToolError("only SELECT statements are allowed")
         try:
             rows = self._db.execute(args["query"]).fetchall()
-        except sqlite3.Error as exc:
+        except self._db.error as exc:
             raise ToolError(f"query failed: {exc}") from exc
         return [list(row) for row in rows]
 
@@ -85,8 +99,11 @@ class ToolBackend:
             record_id = int(args["record_id"])
         except ValueError as exc:
             raise ToolError("record_id must be an integer") from exc
-        with self._db:
-            cursor = self._db.execute(f"DELETE FROM {table} WHERE id = ?", (record_id,))  # noqa: S608
+        with self._db.transaction():
+            cursor = self._db.execute(
+                f"DELETE FROM {table} WHERE id = ?",  # noqa: S608
+                (record_id,),
+            )
         return {"deleted": cursor.rowcount}
 
     def _read_document(self, args: Mapping[str, str]) -> str:

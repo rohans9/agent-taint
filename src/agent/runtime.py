@@ -94,13 +94,19 @@ def build_runtime(
     audit_path: str | Path,
     policy: Policy | str | Path | None = None,
     users: Mapping[str, Iterable[str]] | None = None,
+    db: str = ":memory:",
 ) -> Runtime:
+    """Wire the in-process stack.
+
+    `db` is an SQLite path/`:memory:` or a `postgresql://` DSN for the capability JTIs, approval
+    state and tool data (see `src/db`). Audit always writes to `audit_path`.
+    """
     resolved = policy if isinstance(policy, Policy) else load_policy(policy or DEFAULT_POLICY)
     directory = RoleDirectory(dict(users or DEFAULT_USERS))
     idp = MockIdentityProvider(secrets.token_hex(32), "agenttaint-mock-idp", "agenttaint")
     key = secrets.token_bytes(32)
     audit = AuditLog(audit_path)
-    approvals = ApprovalService(directory)
+    approvals = ApprovalService(directory, path=db)
     guard = Guard(
         verifier=idp.verifier(),
         policy_provider=lambda: resolved,
@@ -108,8 +114,8 @@ def build_runtime(
         audit=audit,
         approvals=approvals,
     )
-    backend = ToolBackend()
-    client = ToolClient(TestClient(create_app(CapabilityVerifier(key, JtiStore()), backend)))
+    backend = ToolBackend(db)
+    client = ToolClient(TestClient(create_app(CapabilityVerifier(key, JtiStore(db)), backend)))
     return Runtime(
         idp, directory, audit, approvals, guard, backend, client, resolved, Path(audit_path)
     )
