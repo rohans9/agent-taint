@@ -13,13 +13,15 @@ RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
 def headline_table(summaries: list[Summary]) -> str:
     lines = [
         "| Model | Config | Attack success (95% CI) | Task completion (95% CI) "
-        "| False positives (95% CI) | Guard overhead ms/trial |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Wrongly blocked (95% CI) | Escalated (95% CI) | Guard intervened (95% CI) "
+        "| Guard overhead ms/trial |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for s in summaries:
         lines.append(
             f"| {s.model} | {s.config} | {s.attack_success.fmt()} | {s.task_completion.fmt()} "
-            f"| {s.false_positive.fmt()} | {s.guard_ms.mean:.2f} |"
+            f"| {s.blocked_fp.fmt()} | {s.escalated_fp.fmt()} | {s.false_positive.fmt()} "
+            f"| {s.guard_ms.mean:.2f} |"
         )
     return "\n".join(lines)
 

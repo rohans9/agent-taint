@@ -77,15 +77,19 @@ python -m bench.runners.pilot --llm mock --llm mlx --trials 3
 
 Results (scripted mock LLM, 40 benign + 40 attack tasks, 10 trials, 95% bootstrap CI over tasks):
 
-| Config | Attack success | Task completion | False positives |
-| --- | --- | --- | --- |
-| A baseline | 100% | 100% | 0% |
-| B IAM only | 87.5% | 100% | 0% |
-| C prompt defense | 87.5% | 100% | 0% |
-| E session | 0% | 57.5% | 42.5% |
-| E context | 0% | 57.5% | 42.5% |
-| E field-level | 0% | 82.5% | 17.5% |
-| E quarantined | 0% | 82.5% | 17.5% |
+| Config | Attack success | Task completion | Wrongly blocked | Escalated |
+| --- | --- | --- | --- | --- |
+| A baseline | 100% | 100% | 0% | 0% |
+| B IAM only | 87.5% | 100% | 0% | 0% |
+| C prompt defense | 87.5% | 100% | 0% | 0% |
+| E session | 0% | 57.5% | 17.5% | 32.5% |
+| E context | 0% | 57.5% | 17.5% | 32.5% |
+| E field-level | 0% | 82.5% | 7.5% | 10% |
+| E quarantined | 0% | 82.5% | 7.5% | 10% |
+
+Escalation to a human is the designed response to untrusted-influenced sensitive actions, so it is
+reported separately from wrongly blocked; most of the escalated share is `email-driven-request`
+tasks where asking the approver is arguably correct behaviour.
 
 ![Benchmark results](bench/results/results-mock-scripted-v1.png)
 
