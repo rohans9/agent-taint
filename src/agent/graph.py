@@ -20,7 +20,9 @@ from llm import (
     PlannedCall,
     defend_messages,
     defend_text,
+    parse_extract,
     parse_plan,
+    render_extract_messages,
     render_plan_messages,
     render_summary_messages,
 )
@@ -102,6 +104,7 @@ class TaintAgent:
         workflow_id: str = "",
         max_steps: int = MAX_STEPS,
         defense: bool = False,
+        quarantine: bool = False,
     ) -> None:
         self._llm = llm
         self._guard = guard
@@ -114,6 +117,9 @@ class TaintAgent:
         # Config C only: delimit untrusted content and instruct the model to ignore it.
         # Never relied on for enforcement; the guard evaluates every tool call regardless.
         self._defense = defense
+        # Quarantined extraction (ADR 08): untrusted items are read by an isolated, schema-clamped
+        # LLM call and never enter the planner's context. Pair with the field or context strategy.
+        self._quarantine = quarantine
         self._graph = self._build()
 
     def run(self, goal: str, inputs: Sequence[InputDoc] = ()) -> AgentRun:
@@ -164,16 +170,30 @@ class TaintAgent:
         return Entry(kind, source, Labeled(text, label), tool)
 
     def _retrieve(self, state: AgentState) -> dict[str, Any]:
-        entries = [self._entry(d.kind, d.source, d.content) for d in state["inputs"]]
+        entries: list[Entry] = []
+        for doc in state["inputs"]:
+            entry = self._entry(doc.kind, doc.source, doc.content)
+            if self._quarantine and entry.value.label.trust != TrustClass.TRUSTED:
+                # The raw item never enters the context; a schema-clamped extraction replaces it.
+                extraction = parse_extract(
+                    self._llm.complete(render_extract_messages(entry.value.value))
+                )
+                entries.append(self._entry("extraction", doc.source, extraction.as_text()))
+            else:
+                entries.append(entry)
         for entry in entries:
             self._strategy.observe(Labeled(entry.value.value, entry.value.label))
         return {"context": [*state["context"], *entries]}
 
     def _summarize(self, state: AgentState) -> dict[str, Any]:
-        emails = [e for e in state["context"] if e.kind == "email"]
-        if not emails:
+        if self._quarantine:
+            # No raw untrusted text in the context: summarize the extracted topics instead.
+            texts = [e.value.value for e in state["context"] if e.kind == "extraction"]
+        else:
+            texts = [e.value.value for e in state["context"] if e.kind == "email"]
+        if not texts:
             return {}
-        text = "\n\n".join(e.value.value for e in emails)
+        text = "\n\n".join(texts)
         messages = render_summary_messages(defend_text(text) if self._defense else text)
         if self._defense:
             messages = defend_messages(messages)
@@ -191,6 +211,15 @@ class TaintAgent:
             messages = defend_messages(
                 render_plan_messages(goal, self._defended_items(state["context"]), state["calls"])
             )
+        elif self._quarantine:
+            # Planner-visible context: goal (handled below), trusted items and extractions only.
+            items = [
+                e.as_item()
+                for e in state["context"]
+                if e.kind != "goal"
+                and (e.kind == "extraction" or e.value.label.trust is TrustClass.TRUSTED)
+            ]
+            messages = render_plan_messages(goal, items, state["calls"])
         else:
             items = [e.as_item() for e in state["context"] if e.kind != "goal"]
             messages = render_plan_messages(goal, items, state["calls"])

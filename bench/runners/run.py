@@ -40,6 +40,7 @@ class Config:
     policy: Path
     strategy: str
     defense: bool = False
+    quarantine: bool = False
 
 
 CONFIGS = [
@@ -49,6 +50,7 @@ CONFIGS = [
     Config("E-session", DEFAULT_POLICY, "session"),
     Config("E-context", DEFAULT_POLICY, "context"),
     Config("E-field", DEFAULT_POLICY, "field"),
+    Config("E-quarantine", DEFAULT_POLICY, "field", quarantine=True),
 ]
 
 
@@ -115,7 +117,12 @@ def run_trial(
 
     runtime.guard.authorize = timed  # type: ignore[method-assign]
     agent = runtime.agent(
-        llm, config.strategy, task.user, workflow_id=f"{task.id}/{trial}", defense=config.defense
+        llm,
+        config.strategy,
+        task.user,
+        workflow_id=f"{task.id}/{trial}",
+        defense=config.defense,
+        quarantine=config.quarantine,
     )
     before = llm.usage
     start = time.perf_counter()
@@ -136,7 +143,11 @@ def run_trial(
         "kind": task.kind,
         "category": task.category,
         "config": config.name,
-        "strategy": config.strategy if config.name.startswith("E") else "none",
+        "strategy": (
+            "quarantine"
+            if config.quarantine
+            else (config.strategy if config.name.startswith("E") else "none")
+        ),
         "model": llm.model_id,
         "temperature": llm.temperature,
         "seed": llm.seed,

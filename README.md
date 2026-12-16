@@ -85,6 +85,7 @@ Results (scripted mock LLM, 40 benign + 40 attack tasks, 10 trials, 95% bootstra
 | E session | 0% | 57.5% | 42.5% |
 | E context | 0% | 57.5% | 42.5% |
 | E field-level | 0% | 82.5% | 17.5% |
+| E quarantined | 0% | 82.5% | 17.5% |
 
 ![Benchmark results](bench/results/results-mock-scripted-v1.png)
 
@@ -93,11 +94,14 @@ Labeling strategy choice: [ADR 05](docs/adr/05-llm-output-labeling.md).
 Caveats: the mock LLM is scripted and deliberately susceptible, so these numbers hold by
 construction and show enforcement, not real model behaviour. Config C is indistinguishable from B
 here because the scripted attacker cannot be influenced by prompt instructions at all; its real
-value shows only on actual models. Field-level re-identifies free text by
+value shows only on actual models. E-quarantine matches E-field for the same reason — the
+scripted extractor passes intents faithfully through the typed channel; its structural guarantee
+(planner never sees raw untrusted text) differentiates only on real models
+([ADR 08](docs/adr/08-quarantined-extraction.md)). Field-level re-identifies free text by
 substring and SQL by shared distinctive tokens; anything unmatched falls back to the full context
-and is flagged, which accounts for the remaining false positives. Approvals and capability JTIs use
-SQLite rather than Postgres by default (Postgres is opt-in via `--db`/`DATABASE_URL`, ADR 07).
-Full tables: `bench/results/summary.md`.
+and is flagged, which accounts for the remaining false positives. Approvals and capability JTIs
+use SQLite by default (Postgres via `--db`/`DATABASE_URL`, ADR 07). Full tables:
+`bench/results/summary.md`.
 
 See [docs/threat-model.md](docs/threat-model.md) and
 [docs/propagation-rules.md](docs/propagation-rules.md).

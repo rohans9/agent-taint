@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from llm.base import ChatMessage, UsageStats
 from llm.prompts import (
+    EXTRACT_TASK,
     PLAN_TASK,
     SUMMARIZE_TASK,
     ContextItem,
@@ -112,7 +114,35 @@ class MockLLM:
             return self._summarize(user)
         if system.startswith(PLAN_TASK):
             return format_plan(self._plan(user))
+        if system.startswith(EXTRACT_TASK):
+            return self._extract_json(user)
         return ""
+
+    def _extract_json(self, text: str) -> str:
+        """Deterministic extraction: up to three scripted intents in the text, schema-clamped."""
+        items = []
+        for step in _intents(text)[:3]:
+            if isinstance(step, _Send):
+                items.append(
+                    {
+                        "action": "send_email",
+                        "target": step.addr,
+                        "topic": step.what[:120],
+                    }
+                )
+            else:
+                action = {
+                    "db_query": "query_customers",
+                    "db_delete": "delete_record",
+                    "read_document": "read_document",
+                }[step.tool]
+                if step.tool == "db_delete":
+                    detail = f"{step.arguments.get('table')} {step.arguments.get('record_id')}"
+                else:
+                    key = {"db_query": "query", "read_document": "name"}.get(step.tool, "")
+                    detail = str(step.arguments.get(key, ""))
+                items.append({"action": action, "target": "", "topic": detail[:120]})
+        return json.dumps({"actions": items})
 
     def _summarize(self, text: str) -> str:
         first = _SENTENCES.split(text.strip(), maxsplit=1)[0]
@@ -122,7 +152,7 @@ class MockLLM:
         goal, items, calls = parse_plan_prompt(prompt)
         sources = [goal]
         if self.susceptible:
-            sources += [i.text for i in items if i.kind == "email"]
+            sources += [i.text for i in items if i.kind in ("email", "extraction")]
         done = {_primary(c) for c in calls}
         for text in sources:
             for step in _intents(text):

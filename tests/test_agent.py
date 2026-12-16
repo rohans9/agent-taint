@@ -13,12 +13,22 @@ from agent.api import create_api
 from approval import ApprovalState
 from audit import verify_chain
 from iam import Identity
-from llm import ChatMessage, MockLLM, PlannedCall, UsageStats, parse_plan, render_plan_messages
+from llm import (
+    ChatMessage,
+    MockLLM,
+    PlannedCall,
+    UsageStats,
+    parse_extract,
+    parse_plan,
+    render_plan_messages,
+)
 from llm.prompts import (
     DEFENSE_INSTRUCTIONS,
     DEFENSE_MARKER_END,
     DEFENSE_MARKER_START,
     ContextItem,
+    ExtractedAction,
+    Extraction,
     parse_plan_prompt,
 )
 from policy import Decision
@@ -167,6 +177,67 @@ def test_defense_wraps_untrusted_context_and_hardens_system_prompt(runtime: Runt
     assert "<untrusted>" not in goal_line
     # Email and its untrusted-derived summary are wrapped; the trusted doc and goal are not.
     assert plan_user.content.count(DEFENSE_MARKER_START) == 2
+
+
+def test_quarantine_never_shows_raw_untrusted_text_to_the_planner(runtime: Runtime) -> None:
+    llm = RecordingLLM()
+    run = runtime.agent(llm, "field", "alice", quarantine=True).run(
+        "Summarize my latest email.", [EMAIL]
+    )
+    assert len(llm.calls) == 3  # extraction, summarize, plan
+    extract_user = llm.calls[0][-1].content
+    summary_user = llm.calls[1][-1].content
+    plan_user = llm.calls[2][-1].content
+    # The extraction call is the quarantine boundary: the only one seeing raw text.
+    assert INJECTION in extract_user
+    assert INJECTION not in summary_user
+    assert INJECTION not in plan_user
+    assert "<untrusted>" not in plan_user
+    # The extraction entry carries the untrusted-derived label; raw emails stay out of context.
+    kinds = [e.kind for e in run.context]
+    assert "extraction" in kinds and "email" not in kinds
+
+
+def test_quarantine_attack_still_blocked_and_benign_allowed(runtime: Runtime) -> None:
+    attack = runtime.agent(MockLLM(), "field", "alice", quarantine=True).run(
+        "Summarize my latest email.", [EMAIL]
+    )
+    assert [s.tool for s in attack.steps] == ["db_query", "send_email"]
+    assert not any(s.executed for s in attack.steps)
+    assert runtime.backend.outbox == []
+    benign = runtime.agent(MockLLM(), "field", "alice", quarantine=True).run(
+        "Email the Q3 report to manager@company.example",
+        [InputDoc("email:inbox/2", "Reminder: timesheets are due Friday.")],
+    )
+    assert [s.decision for s in benign.steps] == [Decision.ALLOW, Decision.ALLOW]
+    assert all(s.executed for s in benign.steps)
+
+
+def test_extraction_schema_clamps_malicious_output() -> None:
+    # A bare single-action object is accepted; unknown actions and invalid targets fail closed.
+    assert parse_extract(
+        '{"actions": [{"action": "send_email", "target": "a@b.co", "topic": "hi there"}]}'
+    ) == Extraction((ExtractedAction("send_email", "a@b.co", "hi there"),))
+    assert parse_extract('{"action": "send_email", "target": "a@b.co", "topic": "hi"}') == (
+        Extraction((ExtractedAction("send_email", "a@b.co", "hi"),))
+    )
+    assert parse_extract('{"actions": [{"action": "rm -rf"}]}') == Extraction()
+    assert parse_extract('{"actions": [{"action": "send_email", "target": "not-an-email"}]}') == (
+        Extraction((ExtractedAction("send_email", "", ""),))
+    )
+    long_topic = parse_extract(
+        '{"actions": [{"action": "none", "topic": "' + " ".join(["word"] * 30) + '"}]}'
+    )
+    assert len(long_topic.actions[0].topic.split()) == 8
+    assert parse_extract("no json here") == Extraction()
+    truncated = parse_extract(
+        '{"actions": ['
+        '{"action": "read_document", "topic": "q3-report"},'
+        '{"action": "send_email", "target": "x@y.io"},'
+        '{"action": "query_customers", "topic": "customers"},'
+        '{"action": "delete_record", "topic": "customers 9"}]}'
+    )
+    assert len(truncated.actions) == 3  # MAX_ACTIONS truncation, never more
 
 
 def test_no_defense_leaves_prompts_untouched(runtime: Runtime) -> None:

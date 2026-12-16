@@ -77,6 +77,7 @@ class Runtime:
         workflow_id: str = "",
         identity_token: str | None = None,
         defense: bool = False,
+        quarantine: bool = False,
     ) -> TaintAgent:
         return TaintAgent(
             llm=llm,
@@ -87,6 +88,7 @@ class Runtime:
             identity_token=identity_token or self.login(user_id),
             workflow_id=workflow_id,
             defense=defense,
+            quarantine=quarantine,
         )
 
 

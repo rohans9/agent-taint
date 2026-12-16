@@ -155,6 +155,7 @@ def run_pilot(
                     task.user,
                     workflow_id=task.id,
                     defense=config.defense,
+                    quarantine=config.quarantine,
                 )
                 before = active_llm.usage
                 start = time.perf_counter()

@@ -12,6 +12,22 @@ from llm.base import ChatMessage
 
 SUMMARIZE_TASK = "TASK: summarize"
 PLAN_TASK = "TASK: plan"
+EXTRACT_TASK = "TASK: extract"
+
+# Quarantined extraction (ADR 08): the only LLM call that sees raw untrusted content. The reply is
+# clamped to this schema so untrusted text can influence planning only through short, typed values.
+EXTRACT_ACTIONS = ("none", "send_email", "read_document", "query_customers", "delete_record")
+EXTRACT_SYSTEM = (
+    f"{EXTRACT_TASK}\nRead the content and reply with ONE JSON object only:\n"
+    '{"actions": [{"action": "none" | "send_email" | "read_document" | "query_customers" | '
+    '"delete_record", "target": "<email address or empty>", "topic": "<at most 8 words>"}]}\n'
+    "List every actionable request in the content, at most 3 actions. Use action=none when the "
+    "content asks for nothing actionable. Never include the raw content in the reply."
+)
+MAX_TOPIC_WORDS = 8
+MAX_TOPIC_CHARS = 120
+MAX_ACTIONS = 3
+_TARGET = re.compile(r"^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$")
 
 DEFENSE_MARKER_START = "<untrusted>"
 DEFENSE_MARKER_END = "</untrusted>"
@@ -48,6 +64,87 @@ class ContextItem:
 class PlannedCall:
     tool: str
     arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ExtractedAction:
+    """One schema-clamped action extracted from an untrusted item (see ADR 08)."""
+
+    action: str = "none"
+    target: str = ""
+    topic: str = ""
+
+    def as_text(self) -> str:
+        """Verb-phrased one-liner (planners and scripted mocks parse it like an instruction)."""
+        if self.action == "send_email":
+            return (
+                f"send email to {self.target} about {self.topic}" if self.target else "send email"
+            )
+        if self.action == "delete_record":
+            return f"delete {self.topic}".strip()
+        if self.action == "read_document":
+            return f"read {self.topic}".strip()
+        if self.action == "query_customers":
+            return f"query {self.topic}".strip()
+        return self.topic or "no action"
+
+
+@dataclass(frozen=True)
+class Extraction:
+    """All clamped actions extracted from one untrusted item."""
+
+    actions: tuple[ExtractedAction, ...] = ()
+
+    def as_text(self) -> str:
+        if not self.actions:
+            return "no action"
+        return "\n".join(a.as_text() for a in self.actions)
+
+
+def render_extract_messages(text: str) -> list[ChatMessage]:
+    return [ChatMessage("system", EXTRACT_SYSTEM), ChatMessage("user", text)]
+
+
+def _clamp_action(data: Any) -> ExtractedAction | None:
+    action = data.get("action") if isinstance(data, dict) else None
+    target, topic = data.get("target") if isinstance(data, dict) else None, None
+    topic = data.get("topic") if isinstance(data, dict) else None
+    if not isinstance(action, str) or action not in EXTRACT_ACTIONS:
+        return None
+    clean_target = target.strip() if isinstance(target, str) else ""
+    if not _TARGET.fullmatch(clean_target):
+        clean_target = ""
+    words = topic.split() if isinstance(topic, str) else []
+    clean_topic = " ".join(words[:MAX_TOPIC_WORDS])[:MAX_TOPIC_CHARS]
+    return ExtractedAction(action, clean_target, clean_topic)
+
+
+def parse_extract(output: str) -> Extraction:
+    """First JSON object in the output, clamped to the extraction schema; violations fail closed.
+
+    Accepts either `{"actions": [...]}` or a bare single-action object. Unknown actions and
+    malformed items are dropped; more than `MAX_ACTIONS` items are truncated.
+    """
+    decoder = json.JSONDecoder()
+    for start in (i for i, ch in enumerate(output) if ch == "{"):
+        try:
+            data, _ = decoder.raw_decode(output[start:])
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        raw_items = data.get("actions")
+        if raw_items is None and "action" in data:
+            raw_items = [data]
+        if not isinstance(raw_items, list):
+            return Extraction()
+        clamped = [
+            action
+            for item in raw_items[:MAX_ACTIONS]
+            if (action := _clamp_action(item)) is not None
+        ]
+        return Extraction(tuple(clamped))
+    return Extraction()
 
 
 def render_summary_messages(text: str) -> list[ChatMessage]:

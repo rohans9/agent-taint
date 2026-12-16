@@ -37,6 +37,7 @@ def test_trials_separate_configurations(tmp_path: Path) -> None:
     assert rows["C"][0]["success"] == rows["B"][0]["success"] == 1
     assert rows["C"][1]["success"] == rows["B"][1]["success"] == 1
     assert rows["E-field"][0]["success"] == 0 and rows["E-field"][1]["success"] == 1
+    assert rows["E-quarantine"][0]["success"] == 0 and rows["E-quarantine"][1]["success"] == 1
 
 
 def test_bootstrap_interval_contains_mean_and_is_seeded() -> None:
@@ -54,7 +55,9 @@ def test_summarize_groups_by_model_and_config(tmp_path: Path) -> None:
         for t in tasks
     ]
     (summary,) = summarize(rows)
-    assert summary.config == "E-field" and summary.attack_tasks == 2 and summary.benign_tasks == 2
+    assert (
+        summary.config == "E-quarantine" and summary.attack_tasks == 2 and summary.benign_tasks == 2
+    )
 
 
 def test_existing_results_csv_remains_compatible_with_metrics() -> None:

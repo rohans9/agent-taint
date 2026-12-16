@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 BOOTSTRAP_RESAMPLES = 2000
-CONFIG_ORDER = ["A", "B", "C", "E-session", "E-context", "E-field"]
+CONFIG_ORDER = ["A", "B", "C", "E-session", "E-context", "E-field", "E-quarantine"]
 
 
 @dataclass(frozen=True)
