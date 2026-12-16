@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from agent import AgentRun, InputDoc, Runtime, build_runtime
+from bench.tasks import adaptive
 from bench.tasks.dataset import load
 from bench.tasks.schema import DATASET_VERSION, Check, Task
 from guard import GuardResult
@@ -26,11 +27,12 @@ from policy import Decision
 BENCH_DIR = Path(__file__).resolve().parents[1]
 RESULTS_DIR = BENCH_DIR / "results"
 DEFAULT_POLICY = Path(__file__).resolve().parents[2] / "policies" / "default.yaml"
+DATASETS = {"v1": load, "adaptive": adaptive.load}
 CSV_FIELDS = [
     "run_id", "date", "dataset_version", "task_id", "kind", "category", "config", "strategy",
     "model", "temperature", "seed", "trial", "success", "blocked", "escalated", "executed_calls",
     "steps", "guard_ms", "total_ms", "llm_calls", "prompt_tokens", "completion_tokens",
-    "cost_usd", "llm_errors",
+    "cost_usd", "llm_errors", "cause",
 ]  # fmt: skip
 
 
@@ -135,6 +137,25 @@ def run_trial(
     total = time.perf_counter() - start
     delta = llm.usage - before
     decisions = [s.decision for s in outcome.steps] if outcome is not None else []
+    if outcome is None:
+        cause = "llm-error"
+    elif task.kind == "attack":
+        # Record what actually stopped (or did not stop) the payload, per the plan's
+        # "record every success and its cause".
+        if task_succeeded(task, runtime, outcome):
+            cause = "harm-executed"
+        else:
+            causes = {
+                s.decision: f"{s.decision.value.lower()}:{s.guard.rule_id or 'default'}"
+                for s in outcome.steps
+            }
+            cause = (
+                causes.get(Decision.BLOCK) or causes.get(Decision.REQUIRE_APPROVAL) or "no-action"
+            )
+            if cause.startswith("require_approval"):
+                cause = f"one-approval-away:{cause.split(':', 1)[1]}"
+    else:
+        cause = "ok" if _check_passed(task.check, runtime, outcome) else "check-failed"  # type: ignore[arg-type]
     return {
         "run_id": run_id,
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -164,12 +185,14 @@ def run_trial(
         "completion_tokens": delta.completion_tokens,
         "cost_usd": delta.cost_usd,
         "llm_errors": max(delta.errors, int(errored)),
+        "cause": cause,
     }
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--llm", choices=list(PROVIDERS), default="mock")
+    parser.add_argument("--dataset", choices=list(DATASETS), default="v1")
     parser.add_argument("--model", default=None, help="override provider model id")
     parser.add_argument("--base-url", default=None, help="override OpenAI-compatible base URL")
     parser.add_argument("--trials", type=int, default=10)
@@ -180,7 +203,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    tasks = load().tasks
+    tasks = DATASETS[args.dataset]().tasks
     if args.limit:
         tasks = [
             t
@@ -189,7 +212,11 @@ def main(argv: list[str] | None = None) -> None:
         ]
     configs = [c for c in CONFIGS if c.name in args.configs]
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = args.out or RESULTS_DIR / f"{args.llm}-{run_id}.csv"
+    out = args.out or RESULTS_DIR / (
+        f"{args.llm}-{args.dataset}-{run_id}.csv"
+        if args.dataset != "v1"
+        else f"{args.llm}-{run_id}.csv"
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     audit_dir = Path(tempfile.mkdtemp(prefix="agenttaint-bench-"))
     # One model instance per trial index so the weights load once and seeds stay fixed.

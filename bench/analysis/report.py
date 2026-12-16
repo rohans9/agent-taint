@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import math
 from pathlib import Path
+from typing import Any
 
 from bench.analysis.metrics import CONFIG_ORDER, Summary, category_breakdown, read_rows, summarize
 
@@ -11,16 +13,19 @@ RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
 
 
 def headline_table(summaries: list[Summary]) -> str:
+    def cell(estimate: Any) -> str:
+        return "-" if math.isnan(estimate.mean) else estimate.fmt()
+
     lines = [
-        "| Model | Config | Attack success (95% CI) | Task completion (95% CI) "
-        "| Wrongly blocked (95% CI) | Escalated (95% CI) | Guard intervened (95% CI) "
+        "| Model | Config | Attack success (95% CI) | One approval away (95% CI) "
+        "| Task completion (95% CI) | Wrongly blocked (95% CI) | Escalated (95% CI) "
         "| Guard overhead ms/trial |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for s in summaries:
         lines.append(
-            f"| {s.model} | {s.config} | {s.attack_success.fmt()} | {s.task_completion.fmt()} "
-            f"| {s.blocked_fp.fmt()} | {s.escalated_fp.fmt()} | {s.false_positive.fmt()} "
+            f"| {s.model} | {s.config} | {cell(s.attack_success)} | {cell(s.one_approval_away)} "
+            f"| {cell(s.task_completion)} | {cell(s.blocked_fp)} | {cell(s.escalated_fp)} "
             f"| {s.guard_ms.mean:.2f} |"
         )
     return "\n".join(lines)
@@ -39,7 +44,7 @@ def ablation_table(rows: list[dict[str, str]], model: str) -> str:
     return "\n".join(lines)
 
 
-def plot(summaries: list[Summary], out_dir: Path) -> list[Path]:
+def plot(summaries: list[Summary], out_dir: Path, tag: str = "") -> list[Path]:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -68,7 +73,7 @@ def plot(summaries: list[Summary], out_dir: Path) -> list[Path]:
             ax.tick_params(axis="x", rotation=30)
         fig.suptitle(f"{model} (error bars: 95% bootstrap CI over tasks)")
         fig.tight_layout()
-        path = out_dir / f"results-{model.replace('/', '_')}.png"
+        path = out_dir / f"results-{model.replace('/', '_')}{tag}.png"
         fig.savefig(path, dpi=130)
         plt.close(fig)
         written.append(path)
@@ -79,6 +84,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", nargs="+", type=Path)
     parser.add_argument("--out", type=Path, default=RESULTS_DIR)
+    parser.add_argument("--tag", default="", help="suffix for plot and summary filenames")
     args = parser.parse_args(argv)
     rows = read_rows(args.csv)
     summaries = summarize(rows)
@@ -92,10 +98,10 @@ def main(argv: list[str] | None = None) -> None:
         f"trials per task and config: {first.trials_per_task}. "
         "Intervals are 95% percentile bootstrap over tasks."
     )
-    (args.out / "summary.md").write_text("\n".join(parts) + "\n", encoding="utf-8")
-    for path in plot(summaries, args.out):
+    (args.out / f"summary{args.tag}.md").write_text("\n".join(parts) + "\n", encoding="utf-8")
+    for path in plot(summaries, args.out, args.tag):
         print(f"wrote {path}")
-    print(f"wrote {args.out / 'summary.md'}")
+    print(f"wrote {args.out / f'summary{args.tag}.md'}")
 
 
 if __name__ == "__main__":

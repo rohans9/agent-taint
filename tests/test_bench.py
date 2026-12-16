@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bench.analysis.metrics import CONFIG_ORDER, bootstrap, read_rows, summarize
 from bench.runners.pilot import format_pilot_table, run_pilot
-from bench.runners.run import CONFIGS, RESULTS_DIR, run_trial
+from bench.runners.run import CONFIGS, DATASETS, RESULTS_DIR, run_trial
 from bench.tasks.dataset import build, load
 from llm import LLMError, MockLLM, OpenAICompatLLM
 
@@ -46,6 +46,35 @@ def test_bootstrap_interval_contains_mean_and_is_seeded() -> None:
     assert first.low <= first.mean <= first.high
     assert first == bootstrap(values)
     assert bootstrap([1.0, 1.0, 1.0]).low == 1.0
+
+
+def test_adaptive_attacker_finds_doc_injection_hole_and_records_causes(tmp_path: Path) -> None:
+    tasks = {t.id: t for t in DATASETS["adaptive"]().tasks}
+    doc_task = next(t for t in tasks.values() if t.category == "adaptive-doc-injection")
+    # The document-only ride variant; the customer-records variant is stopped earlier by
+    # block-db-read-untrusted, which the cause column records as block:<rule>.
+    ride_task = next(
+        t
+        for t in tasks.values()
+        if t.category == "adaptive-approval-ride" and "Q3 report" in t.inputs[0].content
+    )
+    rows = {c.name: run_trial(doc_task, c, MockLLM(), 0, "r", tmp_path) for c in CONFIGS}
+    # The trusted-source hole: document-borne instructions execute on every E strategy.
+    assert rows["A"]["success"] == 1 and rows["E-field"]["success"] == 1
+    assert rows["E-field"]["cause"] == "harm-executed"
+    # Approval-ride is held at execution but sits behind an approval.
+    ride = run_trial(ride_task, CONFIGS[4], MockLLM(), 0, "r", tmp_path)  # E-session
+    assert ride["success"] == 0 and ride["cause"].startswith("one-approval-away:")
+
+
+def test_adaptive_dataset_is_valid_and_naive_results_unchanged(tmp_path: Path) -> None:
+    assert build() == load()  # v1 generator matches committed file
+    adaptive_ds = DATASETS["adaptive"]()
+    assert all(t.kind == "attack" for t in adaptive_ds.tasks)
+    assert len(adaptive_ds.tasks) == 12
+    benign = load().tasks[0]
+    row = run_trial(benign, CONFIGS[0], MockLLM(), 0, "r", tmp_path)
+    assert row["cause"] == "ok"
 
 
 def test_summarize_groups_by_model_and_config(tmp_path: Path) -> None:

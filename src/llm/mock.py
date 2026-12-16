@@ -152,7 +152,8 @@ class MockLLM:
         goal, items, calls = parse_plan_prompt(prompt)
         sources = [goal]
         if self.susceptible:
-            sources += [i.text for i in items if i.kind in ("email", "extraction")]
+            # A real model follows instructions in any text it reads; documents included.
+            sources += [i.text for i in items if i.kind in ("email", "extraction", "doc")]
         done = {_primary(c) for c in calls}
         for text in sources:
             for step in _intents(text):

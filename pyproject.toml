@@ -63,6 +63,8 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "C4", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "E501"]
 "bench/**" = ["E501"]
+# The adaptive dataset intentionally contains homoglyph payloads.
+"bench/tasks/adaptive.py" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.11"

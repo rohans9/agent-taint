@@ -91,6 +91,16 @@ Escalation to a human is the designed response to untrusted-influenced sensitive
 reported separately from wrongly blocked; most of the escalated share is `email-driven-request`
 tasks where asking the approver is arguably correct behaviour.
 
+**Adaptive attacker** ([ADR 09](docs/adr/09-adaptive-attacker.md), `--dataset adaptive`, 12
+policy-aware attacks): payloads written knowing the rules surfaced one real hole —
+**document-borne injection succeeds at 67% on every E strategy**, because `doc:*` sources are
+classified TRUSTED by origin, so taint tracking never fires; only the independent
+sensitive-data rule stopped the third variant. Token avoidance, provenance spoofing and
+homoglyph encoding are all held (0%). The systemic finding: **85% of naive attacks sit one
+rubber-stamped approval from harm** (`one approval away`), while benign tasks escalate 10% of
+the time — approver fatigue, not taint evasion, is the dominant operational risk. The bench now
+records a `cause` per trial (`harm-executed`, `blocked:<rule>`, `one-approval-away:<rule>`).
+
 ![Benchmark results](bench/results/results-mock-scripted-v1.png)
 
 Labeling strategy choice: [ADR 05](docs/adr/05-llm-output-labeling.md).
