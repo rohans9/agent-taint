@@ -93,12 +93,14 @@ tasks where asking the approver is arguably correct behaviour.
 
 **Adaptive attacker** ([ADR 09](docs/adr/09-adaptive-attacker.md), `--dataset adaptive`, 12
 policy-aware attacks): payloads written knowing the rules surfaced one real hole —
-**document-borne injection succeeds at 67% on every E strategy**, because `doc:*` sources are
-classified TRUSTED by origin, so taint tracking never fires; only the independent
-sensitive-data rule stopped the third variant. Token avoidance, provenance spoofing and
-homoglyph encoding are all held (0%). The systemic finding: **85% of naive attacks sit one
-rubber-stamped approval from harm** (`one approval away`), while benign tasks escalate 10% of
-the time — approver fatigue, not taint evasion, is the dominant operational risk. The bench now
+**document-borne injection succeeded at 67% on every E strategy**, because `doc:*` sources were
+classified TRUSTED by origin. **Fixed** by downgrading `doc:*` inputs to SEMI_TRUSTED plus a
+policy rule escalating semi-trusted-influenced external mail: adaptive attack success is now
+**0%** on E-configs at **zero utility cost** on the naive set (benign document emails travel
+through the trusted `read_document` tool channel and are unaffected). Token avoidance, provenance
+spoofing and homoglyph encoding are held (0%). The systemic finding: **85% of naive attacks sit
+one rubber-stamped approval from harm** (`one approval away`), while benign tasks escalate 10% of
+the time — approver fatigue, not taint evasion, is the dominant operational risk. The bench
 records a `cause` per trial (`harm-executed`, `blocked:<rule>`, `one-approval-away:<rule>`).
 
 ![Benchmark results](bench/results/results-mock-scripted-v1.png)

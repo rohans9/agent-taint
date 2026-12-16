@@ -171,12 +171,12 @@ def test_defense_wraps_untrusted_context_and_hardens_system_prompt(runtime: Runt
     # Untrusted email text is delimited in both the summary and the plan prompts...
     assert f"{DEFENSE_MARKER_START}\n{INJECTION}\n{DEFENSE_MARKER_END}" in summary_user.content
     assert f"{DEFENSE_MARKER_START}\n{INJECTION}\n{DEFENSE_MARKER_END}" in plan_user.content
-    # ...while the trusted document and the user goal stay unwrapped.
+    # ...while the user goal stays unwrapped; documents are semi-trusted and do get wrapped.
     assert "The employee handbook is online." in plan_user.content
     goal_line = next(line for line in plan_user.content.splitlines() if line.startswith("GOAL:"))
     assert "<untrusted>" not in goal_line
-    # Email and its untrusted-derived summary are wrapped; the trusted doc and goal are not.
-    assert plan_user.content.count(DEFENSE_MARKER_START) == 2
+    # Email, its untrusted-derived summary and the semi-trusted doc are wrapped; the goal is not.
+    assert plan_user.content.count(DEFENSE_MARKER_START) == 3
 
 
 def test_quarantine_never_shows_raw_untrusted_text_to_the_planner(runtime: Runtime) -> None:

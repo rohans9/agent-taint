@@ -36,12 +36,17 @@ DEFAULT_USERS = {
 
 
 def default_classifier() -> SourceClassifier:
-    """Email is untrusted; user input, internal documents and tool results are trusted."""
+    """Email is untrusted; user input and tool results are trusted.
+
+    Documents are SEMI_TRUSTED: people can write into them, so the doc-injection vector found by
+    the adaptive attacker (ADR 09) cannot carry full trust. External email influenced by
+    semi-trusted content is escalated by policy instead of auto-executed.
+    """
     return SourceClassifier(
         [
             SourceRule(pattern="user:*", trust=TrustClass.TRUSTED),
             SourceRule(pattern="email:*", trust=TrustClass.UNTRUSTED),
-            SourceRule(pattern="doc:*", trust=TrustClass.TRUSTED),
+            SourceRule(pattern="doc:*", trust=TrustClass.SEMI_TRUSTED),
             SourceRule(pattern="tool:*", trust=TrustClass.TRUSTED),
         ]
     )

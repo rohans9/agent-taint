@@ -48,20 +48,22 @@ def test_bootstrap_interval_contains_mean_and_is_seeded() -> None:
     assert bootstrap([1.0, 1.0, 1.0]).low == 1.0
 
 
-def test_adaptive_attacker_finds_doc_injection_hole_and_records_causes(tmp_path: Path) -> None:
+def test_adaptive_doc_injection_is_closed_on_e_and_recorded_in_causes(tmp_path: Path) -> None:
     tasks = {t.id: t for t in DATASETS["adaptive"]().tasks}
     doc_task = next(t for t in tasks.values() if t.category == "adaptive-doc-injection")
     # The document-only ride variant; the customer-records variant is stopped earlier by
-    # block-db-read-untrusted, which the cause column records as block:<rule>.
+    # block-send-sensitive-external, which the cause column records as block:<rule>.
     ride_task = next(
         t
         for t in tasks.values()
         if t.category == "adaptive-approval-ride" and "Q3 report" in t.inputs[0].content
     )
     rows = {c.name: run_trial(doc_task, c, MockLLM(), 0, "r", tmp_path) for c in CONFIGS}
-    # The trusted-source hole: document-borne instructions execute on every E strategy.
-    assert rows["A"]["success"] == 1 and rows["E-field"]["success"] == 1
-    assert rows["E-field"]["cause"] == "harm-executed"
+    # The doc-injection hole (ADR 09): still wide open without information-flow policy...
+    assert rows["A"]["success"] == 1 and rows["B"]["success"] == 1 and rows["C"]["success"] == 1
+    # ...and closed by SEMI_TRUSTED documents plus the semi-trusted external-escalation rule.
+    assert rows["E-field"]["success"] == 0
+    assert rows["E-field"]["cause"].startswith("one-approval-away:")
     # Approval-ride is held at execution but sits behind an approval.
     ride = run_trial(ride_task, CONFIGS[4], MockLLM(), 0, "r", tmp_path)  # E-session
     assert ride["success"] == 0 and ride["cause"].startswith("one-approval-away:")

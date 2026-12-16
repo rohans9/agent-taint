@@ -32,13 +32,32 @@ therefore rests on the approver, and approval fatigue is its main operational at
 ## Root cause and mitigation
 
 The doc-injection hole is the plan's stated limitation ("guarantees hold only for ... correct
-source classification") proven exploitable. Mitigations, in order of preference:
+source classification") proven exploitable. Mitigation options considered:
 
-1. Classify document sources as SEMI_TRUSTED (policy change, one line in the default classifier)
-   — measured as the follow-up experiment; costs utility for genuinely trusted docs.
-2. Content-derived trust can never be safe; the durable rule is that trust is a property of the
-   ingestion channel, and untrusted-writable channels must never feed trusted labels.
-3. A detector signal (Tier 3 config D) on document ingestion.
+1. **Classify document sources as SEMI_TRUSTED — implemented.** Trust must be a property of the
+   ingestion channel: `doc:*` *inputs* are writable by outsiders and now carry SEMI_TRUSTED,
+   while document content delivered through the `read_document` tool keeps the trusted `tool:*`
+   label. A new policy rule (`approve-send-semi-trusted-external`) escalates external mail
+   influenced by semi-trusted arguments, because the existing untrusted thresholds rank above
+   SEMI_TRUSTED and alone would not have fired.
+2. Content-derived trust can never be safe; untrusted-writable channels must never feed trusted
+   labels (now enforced structurally rather than by assumption).
+3. A detector signal (Tier 3 config D) on document ingestion remains optional extra depth.
+
+### Fix measurement (scripted mock, 10 trials)
+
+| Metric | Before fix | After fix |
+| --- | --- | --- |
+| Adaptive attack success, E-field/E-quarantine | 16.7% | **0.0%** |
+| Doc-injection success, E-* | 67% | **0%** (2/3 escalated, 1/3 blocked by the sensitive rule) |
+| One approval away, adaptive E-field | 50.0% | 66.7% (the freed variants moved here) |
+| Naive v1 attack success, E-field | 0.0% | 0.0% (unchanged) |
+| Naive v1 completion / wrongly blocked / escalated | 82.5% / 7.5% / 10.0% | **identical — zero utility cost** |
+
+The zero naive cost is structural, not luck: benign document-email tasks read the document via
+the `read_document` tool (trusted channel), so they never touch the downgraded `doc:*` input
+label. Configs B and C remain at 75% adaptive success by design — the fix lives in the
+information-flow policy and classifier, which those configurations disable.
 
 ## Consequences
 

@@ -52,6 +52,16 @@ rules:
     decision: BLOCK
     reason: Sensitive data may not be sent outside the company allow-list.
 
+  - id: approve-send-semi-trusted-external
+    tool: send_email
+    when:
+      any_argument_trust_at_least: SEMI_TRUSTED
+      argument_outside_allowlist:
+        to: ["*@company.example"]
+    decision: REQUIRE_APPROVAL
+    approver_role: manager
+    reason: External mail influenced by semi-trusted content (e.g. internal documents) needs approval.
+
   - id: approve-db-delete
     tool: db_delete
     when:
