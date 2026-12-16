@@ -30,6 +30,7 @@ dev = [
 bench = ["matplotlib>=3.8"]
 mlx = ["mlx-lm>=0.20"]
 postgres = ["psycopg[binary]>=3.1"]
+ui = ["jinja2>=3.1", "python-multipart>=0.0.9", "uvicorn>=0.29"]
 
 [tool.hatch.build.targets.wheel]
 packages = [
@@ -46,6 +47,7 @@ packages = [
     "bench",
     "demos",
     "src/tool_service",
+    "src/ui",
 ]
 
 [tool.pytest.ini_options]
@@ -60,11 +62,16 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "C4", "RUF"]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI reads dependencies and form parameters from argument defaults by design.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Form"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "E501"]
 "bench/**" = ["E501"]
-# The adaptive dataset intentionally contains homoglyph payloads.
+# The adaptive dataset and the console's escaping tests intentionally contain look-alike characters.
 "bench/tasks/adaptive.py" = ["RUF001"]
+"tests/test_ui.py" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.11"

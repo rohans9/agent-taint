@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Approvals{% endblock %}
+{% block content %}
+<h1>Approval requests</h1>
+<p class="muted">Actions the guard refused to run on its own. Nothing here has executed; a granted request lets the requester run exactly that action, once, until it expires.</p>
+{% if approvals %}
+<table class="card">
+  <thead><tr><th>Request</th><th>State</th><th>Requested by</th><th>Tool</th><th>Recipient</th><th>Run</th><th>Requested</th><th>Expires</th></tr></thead>
+  <tbody>
+    {% for item in approvals %}
+    <tr>
+      <td><a href="/approvals/{{ item.id }}" class="mono">{{ item.id[:12] }}</a></td>
+      <td><span class="badge {{ item.state_class }}">{{ item.state }}</span></td>
+      <td>{{ item.requester }}</td>
+      <td class="mono">{{ item.tool }}</td>
+      <td>
+        <span class="mono">{{ item.recipient }}</span>
+        {% if item.external %}<span class="badge block">outside the allow-list</span>{% endif %}
+      </td>
+      <td>{% if item.run_id %}<a href="/runs/{{ item.run_id }}" class="mono">{{ item.run_id[:12] }}</a>{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="muted">{{ item.created }}</td>
+      <td class="muted">{{ item.expires }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted card">No approval requests.</p>
+{% endif %}
+{% endblock %}

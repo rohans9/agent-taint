@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.run_id }}{% endblock %}
+{% block content %}
+<h1>Run <span class="mono">{{ run.run_id }}</span></h1>
+<p class="muted">
+  Requested by {{ run.owner }} at {{ created }} · labeling <strong>{{ 'quarantine' if run.quarantine else run.strategy }}</strong>
+  · policy version <span class="mono">{{ steps[0].policy_version if steps else '' }}</span>
+</p>
+
+<section class="card">
+  <h2>Goal</h2>
+  <pre>{{ run.goal }}</pre>
+  {% if summary %}
+  <h2>Summary</h2>
+  <p><span class="badge {{ summary.trust_class }}">{{ summary.trust }}</span> The summary is derived from what the model read, so it keeps the least-trusted label of that context.</p>
+  <pre class="scroll">{{ summary.text }}</pre>
+  {% endif %}
+</section>
+
+<h2>Steps: what the agent tried to do, and what the guard decided</h2>
+{% for step in steps %}
+<div class="step {{ step.decision_class }}">
+  <div class="step-head">
+    <span class="muted">#{{ step.index }}</span>
+    <span class="tool">{{ step.tool }}</span>
+    <span class="badge {{ step.decision_class }}">{{ step.decision }}</span>
+    {% if step.rule_id %}<span class="muted">rule <span class="mono">{{ step.rule_id }}</span></span>{% endif %}
+    {% if step.executed %}<span class="badge allow">executed</span>{% else %}<span class="badge muted">not executed</span>{% endif %}
+  </div>
+  <p>{{ step.reason }}</p>
+  <table>
+    <thead><tr><th>argument</th><th>value</th><th>label</th><th>sources</th></tr></thead>
+    <tbody>
+      {% for row in step.arguments %}
+      <tr>
+        <td class="mono">{{ row.name }}</td>
+        <td>
+          <pre>{{ row.value }}</pre>
+          {% if row.external_recipient %}<div class="warn">Recipient is outside the allow-list.</div>{% endif %}
+          {% if row.lookalikes %}<div class="warn">Look-alike characters: {{ row.lookalikes | join(', ') }}</div>{% endif %}
+        </td>
+        <td>
+          <span class="badge {{ row.trust_class }}">{{ row.trust }}</span>
+          {% if row.sensitive %}<span class="badge escalate">sensitive</span>{% endif %}
+        </td>
+        <td class="mono muted">{{ row.sources | join(', ') }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if step.approval_id %}
+  <p>
+    Approval
+    {% if is_manager %}<a href="/approvals/{{ step.approval_id }}" class="mono">{{ step.approval_id[:12] }}</a>{% else %}<span class="mono">{{ step.approval_id[:12] }}</span>{% endif %}
+    is <strong>{{ step.approval_state }}</strong>.
+    {% if step.can_execute %}
+    <form method="post" action="/runs/{{ run.run_id }}/steps/{{ step.index }}/execute">
+      <button type="submit">Execute the approved step</button>
+    </form>
+    {% endif %}
+  </p>
+  {% endif %}
+  {% if step.result is not none %}
+  <details><summary>result</summary><pre class="scroll">{{ step.result }}</pre></details>
+  {% endif %}
+  {% if step.error %}<p class="warn">{{ step.error }}</p>{% endif %}
+</div>
+{% else %}
+<p class="muted card">The agent proposed no tool calls.</p>
+{% endfor %}
+
+<h2>Context: the label each item carried when the planner saw it</h2>
+<table class="card">
+  <thead><tr><th>item</th><th>source</th><th>label</th><th>text</th></tr></thead>
+  <tbody>
+    {% for row in context_rows %}
+    <tr>
+      <td>{{ row.kind }}</td>
+      <td class="mono">{{ row.source }}</td>
+      <td>
+        <span class="badge {{ row.trust_class }}">{{ row.trust }}</span>
+        {% if row.sensitive %}<span class="badge escalate">sensitive</span>{% endif %}
+      </td>
+      <td><pre class="scroll">{{ row.value }}</pre></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>
+  Audit trail
+  {% if chain_ok %}<span class="badge allow">hash chain verified, {{ chain_events }} events</span>
+  {% else %}<span class="badge block">hash chain broken</span>{% endif %}
+</h2>
+<table class="card">
+  <thead><tr><th>#</th><th>time</th><th>event</th><th>tool</th><th>result</th><th>rule</th><th>user</th><th>reason</th></tr></thead>
+  <tbody>
+    {% for event in audit %}
+    <tr>
+      <td class="muted">{{ event.seq }}</td>
+      <td class="muted">{{ event.time }}</td>
+      <td>{{ event.kind }}</td>
+      <td class="mono">{{ event.tool }}</td>
+      <td>
+        {% if event.decision %}<span class="badge {{ event.decision_class }}">{{ event.decision }}</span>{% endif %}
+        {% if event.outcome %}<span class="badge muted">{{ event.outcome }}</span>{% endif %}
+        {% if event.approval %}<span class="mono muted">approval {{ event.approval }}</span>{% endif %}
+      </td>
+      <td class="mono">{{ event.rule_id }}</td>
+      <td>{{ event.user }}</td>
+      <td>{{ event.reason }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

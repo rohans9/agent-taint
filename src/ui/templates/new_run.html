@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}New run{% endblock %}
+{% block content %}
+<h1>New run</h1>
+<p>
+  Start from a preset:
+  {% for preset in presets %}<a href="/?preset={{ preset.id }}">{{ preset.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+</p>
+{% if error %}<div class="flash">{{ error }}</div>{% endif %}
+<form method="post" action="/runs" class="card">
+  <label for="goal">Goal (it comes from you, so it is trusted)</label>
+  <textarea id="goal" name="goal" required>{{ goal }}</textarea>
+
+  <div class="pair">
+    <div>
+      <label for="strategy">How LLM output is labeled</label>
+      <select id="strategy" name="strategy">
+        {% for name in strategies %}
+        <option value="{{ name }}" {% if name == strategy %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="check"><input type="checkbox" name="quarantine" {% if quarantine %}checked{% endif %}> Quarantined extraction</label>
+      <p class="muted">Untrusted items are read only by a schema-limited extraction call; the planner never sees the raw text.</p>
+    </div>
+  </div>
+
+  <h2>Inputs the agent will read</h2>
+  <p class="muted">The source decides the label: <span class="mono">email:</span> is UNTRUSTED, <span class="mono">doc:</span> is SEMI_TRUSTED, and a source no rule covers counts as UNTRUSTED.</p>
+  {% for row in rows %}
+  <div class="row">
+    <div>
+      <label for="source{{ loop.index }}">Source</label>
+      <input id="source{{ loop.index }}" name="source" type="text" placeholder="email:inbox/1" value="{{ row.source }}">
+    </div>
+    <div>
+      <label for="kind{{ loop.index }}">Kind</label>
+      <select id="kind{{ loop.index }}" name="kind">
+        <option value="email" {% if row.kind == 'email' %}selected{% endif %}>email</option>
+        <option value="doc" {% if row.kind == 'doc' %}selected{% endif %}>document</option>
+      </select>
+    </div>
+    <div>
+      <label for="content{{ loop.index }}">Content</label>
+      <textarea id="content{{ loop.index }}" name="content">{{ row.content }}</textarea>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="actions"><button type="submit">Run the agent</button></div>
+  <p class="muted">The scripted demo model answers instantly; a local or hosted model can take several seconds, and this page updates when the run finishes.</p>
+</form>
+{% endblock %}

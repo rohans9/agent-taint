@@ -54,8 +54,10 @@ field-level). policy engine, guard with capability tokens, tool service, hash-ch
 approval state machine, mock and MLX LLM (`mlx-community/Llama-3.2-1B-Instruct-4bit`), hosted
 OpenAI-compatible LLM provider (`LLM_API_KEY`/`LLM_BASE_URL`/`LLM_MODEL`, retries and per-trial
 token/cost telemetry), LangGraph agent, demos, a Tier 1 benchmark, the Spike 5 provider pilot
-([ADR 06](docs/adr/06-llm-providers.md)), and Postgres-backed JTIs/approvals/tool data behind the
-SQLite default with compose + CI integration tests ([ADR 07](docs/adr/07-storage-backends.md)).
+([ADR 06](docs/adr/06-llm-providers.md)), Postgres-backed JTIs/approvals/tool data behind the
+SQLite default with compose + CI integration tests ([ADR 07](docs/adr/07-storage-backends.md)),
+the adaptive attacker with its doc-injection fix ([ADR 09](docs/adr/09-adaptive-attacker.md)),
+and a no-JavaScript console for runs and approvals ([ADR 10](docs/adr/10-console.md)).
 
 ## Demos and benchmark
 
@@ -74,6 +76,21 @@ Spike 5 pilot:
 ```
 python -m bench.runners.pilot --llm mock --llm mlx --trials 3
 ```
+
+## Console
+
+A server-rendered UI for the demos and the approval flow (`pip install -e ".[ui]"`):
+
+```
+python -m ui            # http://127.0.0.1:8000  (alice/bob: employees, mia: manager, pw name-demo)
+```
+
+Pick a preset (injection, legitimate request, email-driven request, or the document-borne
+injection that shows the semi-trusted fix), run the agent under any labeling strategy, and see
+every guarded step with its decision, rule and per-argument provenance; managers review approval
+requests with arguments in full, allow-list and look-alike warnings, and grant or deny. The
+pages use no JavaScript (CSP `script-src 'none'`), escape everything, never truncate approval
+arguments, and add no authority beyond the guard ([ADR 10](docs/adr/10-console.md)).
 
 Results (scripted mock LLM, 40 benign + 40 attack tasks, 10 trials, 95% bootstrap CI over tasks):
 

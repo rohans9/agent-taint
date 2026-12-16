@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Approval {{ id[:12] }}{% endblock %}
+{% block content %}
+<h1>Approval request <span class="mono">{{ id[:12] }}</span></h1>
+<p>
+  <span class="badge {{ state_class }}">{{ state }}</span> <span class="muted">{{ requester }}</span> wants to run <strong>{{ tool }}</strong>.
+  {% if run_id %}Requested from run <a href="/runs/{{ run_id }}" class="mono">{{ run_id[:12] }}</a>.{% endif %}
+</p>
+
+{% if can_decide %}
+<div class="actions">
+  <form method="post" action="/approvals/{{ id }}/deny"><button type="submit" class="danger">Deny</button></form>
+  <form method="post" action="/approvals/{{ id }}/grant"><button type="submit">Grant</button></form>
+</div>
+{% else %}
+<p class="card muted">{{ cannot_decide_because }}</p>
+{% endif %}
+
+<section class="card">
+  <h2>Exactly what would run</h2>
+  <p class="muted">Arguments are shown in full. Check the recipient and the content before granting.</p>
+  <table>
+    <thead><tr><th>argument</th><th>value</th><th>label</th></tr></thead>
+    <tbody>
+      {% for row in arguments %}
+      <tr>
+        <td class="mono">{{ row.name }}</td>
+        <td>
+          <pre>{{ row.value }}</pre>
+          {% if row.external_recipient %}
+          <div class="warn">The recipient is outside the allow-list ({{ company_domains | join(', ') }}).</div>
+          {% endif %}
+          {% if row.lookalikes %}
+          <div class="warn">Contains characters that can imitate ordinary ones: {{ row.lookalikes | join(', ') }}.</div>
+          {% endif %}
+        </td>
+        <td>
+          <span class="badge {{ row.trust_class }}">{{ row.trust }}</span>
+          {% if row.sensitive %}<span class="badge escalate">sensitive</span>{% endif %}
+          <div class="mono muted">{{ row.sources | join(', ') }}</div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Why it needs a person</h2>
+  <p>{{ reason }}</p>
+  <dl>
+    <dt>Rule</dt><dd class="mono">{{ rule_id or 'none' }}</dd>
+    <dt>Policy version</dt><dd class="mono">{{ policy_version }}</dd>
+    <dt>Requested by</dt><dd>{{ requester }} ({{ requester_roles | join(', ') }})</dd>
+    <dt>Approver role</dt><dd>{{ approver_role }}</dd>
+    <dt>Decided by</dt><dd>{{ approver or 'nobody yet' }}</dd>
+    <dt>Requested</dt><dd>{{ created }}</dd>
+    <dt>Expires</dt><dd>{{ expires }}</dd>
+    <dt>Action hash</dt><dd class="mono">{{ action_hash }}</dd>
+  </dl>
+  <p class="muted">Execution re-checks the action hash, the policy version, both roles and the expiry. Any change voids the approval.</p>
+</section>
+
+<details>
+  <summary>What the approval API returns for this request</summary>
+  <pre class="scroll">{{ canonical_text }}</pre>
+</details>
+{% endblock %}

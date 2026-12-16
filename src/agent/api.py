@@ -34,6 +34,11 @@ class RunBody(BaseModel):
     strategy: str = "field"
 
 
+def verify_demo_password(username: str, password: str) -> bool:
+    """The one place demo credentials are checked; the console reuses it."""
+    return username in DEMO_PASSWORDS and DEMO_PASSWORDS[username] == password
+
+
 def _step_json(step: StepRecord) -> dict[str, Any]:
     guard = step.guard
     return {
@@ -68,7 +73,7 @@ def create_api(runtime: Runtime, llm_factory: Callable[[], LLM]) -> FastAPI:
 
     @app.post("/login")
     def login(body: LoginBody) -> dict[str, str]:
-        if DEMO_PASSWORDS.get(body.username) != body.password:
+        if not verify_demo_password(body.username, body.password):
             raise HTTPException(status_code=401, detail="bad credentials")
         return {"token": runtime.login(body.username)}
 

@@ -155,6 +155,12 @@ def test_approved_step_executes_through_guard(runtime: Runtime) -> None:
     done = agent.execute_approved(step, approval_id)
     assert done.executed and runtime.approvals.get(approval_id).state is ApprovalState.EXECUTED
     assert agent.execute_approved(step, approval_id).executed is False
+    # Re-submitting the record that already ran is refused too, and must say so: it keeps
+    # neither `executed` nor the earlier result.
+    replay = agent.execute_approved(done, approval_id)
+    assert not replay.executed and replay.result is None
+    assert replay.decision is Decision.BLOCK and "EXECUTED" in replay.guard.reason
+    assert len(runtime.backend.outbox) == 1
 
 
 def test_defense_wraps_untrusted_context_and_hardens_system_prompt(runtime: Runtime) -> None:

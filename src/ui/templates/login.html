@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<h1>Log in</h1>
+{% if error %}<div class="flash">{{ error }}</div>{% endif %}
+<form method="post" action="/login" class="card narrow">
+  <label for="username">User</label>
+  <input id="username" name="username" type="text" autocomplete="username" required>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <div class="actions"><button type="submit">Log in</button></div>
+  <p class="muted">Demo accounts: <span class="mono">alice</span> and <span class="mono">bob</span> are employees, <span class="mono">mia</span> is the manager who approves. Each password is the name followed by <span class="mono">-demo</span>.</p>
+</form>
+{% endblock %}

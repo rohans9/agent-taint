@@ -137,6 +137,16 @@ class ApprovalService:
         with self._lock:
             return self._load(approval_id)
 
+    def select(self, *states: ApprovalState) -> list[ApprovalRecord]:
+        """Approvals in the given states (all of them when none are given), newest first."""
+        query = f"SELECT {_COLUMNS} FROM approvals"  # noqa: S608
+        params: tuple[Any, ...] = ()
+        if states:
+            query += f" WHERE state IN ({', '.join('?' * len(states))})"
+            params = tuple(state.value for state in states)
+        rows = self._db.execute(query + " ORDER BY created_at DESC", params).fetchall()
+        return [_record(row) for row in rows]
+
     def render_for_approver(self, approval_id: str) -> str:
         """Action, argument provenance and policy reason as escaped JSON text."""
         record = self.get(approval_id)

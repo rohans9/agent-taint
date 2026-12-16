@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Console{% endblock %} · AgentTaint</title>
+  <style>
+    :root {
+      --line: #d9dee7; --muted: #66707f; --bg: #f5f7fa; --ink: #1c2430;
+      --allow: #137a49; --allow-bg: #e2f4ea;
+      --block: #b3261e; --block-bg: #fdeceb;
+      --escalate: #8a5a00; --escalate-bg: #fff3d1;
+      --accent: #2a5bd7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+    header { display: flex; align-items: center; gap: 1.1rem; padding: .6rem 1.3rem; background: #14202c; color: #fff; }
+    header a { color: #bcd0ea; text-decoration: none; }
+    header a.active { color: #fff; font-weight: 600; text-decoration: underline; }
+    header .who { margin-left: auto; color: #9fb2ca; }
+    header form { margin: 0; }
+    main { max-width: 1100px; margin: 1.5rem auto 4rem; padding: 0 1.3rem; }
+    h1 { font-size: 1.35rem; margin: 0 0 .8rem; }
+    h2 { font-size: 1rem; margin: 1.7rem 0 .55rem; color: #34404f; }
+    a { color: var(--accent); }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+    .narrow { max-width: 26rem; }
+    .flash { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: #fff; border-radius: 6px; padding: .6rem 1rem; margin-bottom: 1rem; white-space: pre-wrap; }
+    .badge { display: inline-block; padding: .02rem .5rem; border-radius: 999px; font-size: .78rem; font-weight: 600; vertical-align: middle; }
+    .badge.allow { color: var(--allow); background: var(--allow-bg); }
+    .badge.block { color: var(--block); background: var(--block-bg); }
+    .badge.escalate { color: var(--escalate); background: var(--escalate-bg); }
+    .badge.muted { color: var(--muted); background: #eceff4; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88rem; }
+    .warn { color: var(--block); font-weight: 600; margin-top: .25rem; }
+    pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88rem; }
+    pre.scroll { max-height: 12rem; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; font-size: .84rem; }
+    td:first-child { width: 9rem; }
+    dl { display: grid; grid-template-columns: 10rem 1fr; gap: .25rem .8rem; margin: .6rem 0 0; }
+    dt { color: var(--muted); }
+    dd { margin: 0; }
+    label { display: block; font-weight: 600; margin: .7rem 0 .25rem; }
+    input[type=text], textarea, select { width: 100%; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; }
+    textarea { min-height: 4.4rem; }
+    button { font: inherit; padding: .42rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+    button.danger { background: #fff; color: var(--block); border-color: var(--block); }
+    header button { background: transparent; border-color: #5f738d; color: #cfe0f5; padding: .15rem .7rem; }
+    .actions { display: flex; gap: .7rem; align-items: center; margin: 1rem 0; }
+    .row { display: grid; grid-template-columns: 1fr 9rem 3fr; gap: .7rem; margin-bottom: .4rem; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .step { background: #fff; border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px; padding: .75rem 1rem; margin-bottom: .8rem; }
+    .step.allow { border-left-color: var(--allow); }
+    .step.block { border-left-color: var(--block); }
+    .step.escalate { border-left-color: var(--escalate); }
+    .step-head { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-bottom: .35rem; }
+    .step-head .tool { font-weight: 600; }
+    details summary { cursor: pointer; color: var(--accent); }
+    .check { font-weight: 600; margin: .9rem 0 .2rem; }
+  </style>
+</head>
+<body>
+<header>
+  <strong>AgentTaint</strong>
+  {% if user %}
+  <a href="/" class="{{ 'active' if nav == 'new_run' else '' }}">New run</a>
+  <a href="/runs" class="{{ 'active' if nav in ('runs', 'run') else '' }}">Runs</a>
+  {% if is_manager %}
+  <a href="/approvals" class="{{ 'active' if nav in ('approvals', 'approval') else '' }}">
+    Approvals{% if pending_approvals %} <span class="badge escalate">{{ pending_approvals }}</span>{% endif %}
+  </a>
+  {% endif %}
+  <span class="who">{{ user }}</span>
+  <form method="post" action="/logout"><button type="submit">Log out</button></form>
+  {% endif %}
+</header>
+<main>
+  {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

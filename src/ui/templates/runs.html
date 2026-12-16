@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Runs{% endblock %}
+{% block content %}
+<h1>Runs</h1>
+{% if runs %}
+<table class="card">
+  <thead>
+    <tr><th>Run</th><th>Requested by</th><th>When</th><th>Labeling</th><th>Goal</th><th>Decisions</th></tr>
+  </thead>
+  <tbody>
+    {% for run in runs %}
+    <tr>
+      <td><a href="/runs/{{ run.id }}" class="mono">{{ run.id }}</a></td>
+      <td>{{ run.owner }}</td>
+      <td class="muted">{{ run.created }}</td>
+      <td class="mono">{{ run.strategy }}</td>
+      <td>{{ run.goal | short(80) }}</td>
+      <td>
+        {% for decision in run.decisions %}
+        <span class="badge {{ {'ALLOW': 'allow', 'BLOCK': 'block', 'REQUIRE_APPROVAL': 'escalate'}[decision] }}">{{ decision }}</span>
+        {% endfor %}
+        {% if not run.decisions %}<span class="muted">no tool calls</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted card">No runs yet. <a href="/">Start one</a>.</p>
+{% endif %}
+{% endblock %}

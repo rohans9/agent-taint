@@ -273,7 +273,9 @@ class TaintAgent:
 
     def _execute(self, request: ToolRequest, step: StepRecord) -> StepRecord:
         result = self._guard.authorize(request)
-        step = replace(step, guard=result)
+        # The record describes this attempt only: a step re-submitted after it ran (for example
+        # a replayed approval) must not keep `executed` or the old result when refused now.
+        step = replace(step, guard=result, executed=False, result=None, error=None)
         if not result.allowed or result.token is None:
             return step
         try:
