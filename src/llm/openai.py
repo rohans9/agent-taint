@@ -19,7 +19,8 @@ _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 # Indicative USD per 1M tokens (input, output); override via constructor for custom rates.
 PRICE_PER_MTOK: dict[str, tuple[float, float]] = {
-    "gpt-4.1-nano": (0.10, 0.40),
+    "gpt-5.4-nano": (0.20, 1.25),
+    "gpt-5.4-mini": (0.75, 4.50),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4.1": (2.00, 8.00),
     "gpt-4o-mini": (0.15, 0.60),
