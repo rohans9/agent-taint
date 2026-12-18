@@ -48,9 +48,16 @@ def _completion_response(
 def test_openai_compat_requires_key_for_remote_and_allows_localhost_without_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    for variable in ("LLM_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(variable, raising=False)
     with pytest.raises(LLMError, match="LLM_API_KEY"):
         OpenAICompatLLM(model_id="gpt-4o-mini", base_url="https://api.openai.com/v1")
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-from-openai-env")
+    fallback = create_llm("openai")
+    assert isinstance(fallback, OpenAICompatLLM)
+    assert fallback._api_key == "sk-from-openai-env"
+    fallback.close()
 
     local = OpenAICompatLLM(model_id="llama3.2", base_url="http://localhost:11434/v1")
     assert "llama3.2" in repr(local)

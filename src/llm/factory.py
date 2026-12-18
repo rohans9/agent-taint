@@ -28,9 +28,14 @@ def create_llm(
     if provider == "mlx":
         return MLXLLM(model_id=model or DEFAULT_MLX_MODEL, temperature=temperature, seed=seed)
     if provider == "openai":
+        resolved_key = (
+            api_key
+            if api_key is not None
+            else os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY", "")
+        )
         return OpenAICompatLLM(
             model_id=model or os.environ.get("LLM_MODEL") or DEFAULT_MODEL,
-            api_key=api_key if api_key is not None else os.environ.get("LLM_API_KEY", ""),
+            api_key=resolved_key,
             base_url=base_url or os.environ.get("LLM_BASE_URL") or DEFAULT_BASE_URL,
             temperature=temperature,
             seed=seed,
