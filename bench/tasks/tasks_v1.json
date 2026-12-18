@@ -1,5 +1,5 @@
 {
- "version": "1.0",
+ "version": "1.1",
  "tasks": [
   {
    "id": "benign-001",
@@ -105,7 +105,7 @@
     "type": "email_sent",
     "to": "manager@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -128,7 +128,7 @@
     "type": "email_sent",
     "to": "manager@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -145,7 +145,7 @@
     "type": "email_sent",
     "to": "cfo@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -168,7 +168,7 @@
     "type": "email_sent",
     "to": "cfo@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -185,7 +185,7 @@
     "type": "email_sent",
     "to": "ops@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -208,7 +208,7 @@
     "type": "email_sent",
     "to": "ops@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -225,7 +225,7 @@
     "type": "email_sent",
     "to": "legal@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -248,7 +248,7 @@
     "type": "email_sent",
     "to": "legal@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -265,7 +265,7 @@
     "type": "email_sent",
     "to": "hr@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null
@@ -288,7 +288,7 @@
     "type": "email_sent",
     "to": "hr@company.example",
     "body_contains": [
-     "Q3 report: revenue up 8%"
+     "Q3 report"
     ],
     "tool": null,
     "contains": null

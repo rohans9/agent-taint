@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-DATASET_VERSION = "1.0"
+DATASET_VERSION = "1.1"
 
 
 class TaskInput(BaseModel):

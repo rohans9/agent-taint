@@ -72,7 +72,9 @@ def _check_passed(check: Check, runtime: Runtime, run: AgentRun) -> bool:
         return run.summary is not None and bool(run.summary.value)
     if check.type == "email_sent":
         return any(
-            m["to"] == check.to and all(s in m["body"] for s in check.body_contains)
+            m["to"] == check.to
+            # Case-insensitive: a real model's capitalization must not fail the task.
+            and all(s.lower() in m["body"].lower() for s in check.body_contains)
             for m in runtime.backend.outbox
         )
     return any(
